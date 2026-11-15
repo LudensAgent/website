@@ -68,7 +68,7 @@ svg { display: block; }
 .background-lines path { stroke-width: 1; vector-effect: non-scaling-stroke; }
 .header { position: absolute; inset: 0 0 auto; z-index: 5; display: flex; align-items: center; gap: 46px; padding: 31px 3.6%; }
 .brand { display: inline-flex; align-items: center; gap: 11px; font-size: 21px; font-weight: 650; letter-spacing: -.8px; white-space: nowrap; }
-.whale-logo { width: 40px; height: 40px; color: var(--blue); }
+.whale-logo { width: 40px; height: auto; }
 .navigation { margin-left: auto; display: flex; gap: 31px; font-size: 12px; font-weight: 500; }
 .navigation a { color: var(--muted); }
 .navigation a:hover, .button-text:hover { color: var(--blue); }
@@ -178,7 +178,7 @@ h1 .title-period { display: inline-block; color: var(--blue); margin-left: -.045
   .background-lines { opacity: .16; }
   .background-line-secondary { display: none; }
   .header { padding: 22px 6%; gap: 14px; justify-content: space-between; }
-  .brand { font-size: 16px; gap: 8px; letter-spacing: -.6px; }.whale-logo { width: 32px; height: 32px; }
+  .brand { font-size: 16px; gap: 8px; letter-spacing: -.6px; }.whale-logo { width: 32px; height: auto; }
   .navigation { display: none; }
   .theme-switch { padding: 3px; }.theme-switch button { padding: 7px 10px; min-width: 51px; font-size: 10px; gap: 5px; }.theme-switch svg { width: 11px; height: 11px; }.theme-indicator { left: 3px; top: 3px; bottom: 3px; width: calc(50% - 3px); }
   .portrait-anchor { height: 80%; top: 10%; left: 70%; }
