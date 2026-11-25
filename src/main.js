@@ -291,7 +291,7 @@ async function startHero() {
     if (document.readyState === 'complete') resolve();
     else window.addEventListener('load', resolve, { once: true });
   });
-  await Promise.all([document.fonts.ready, portraitImage.decode(), terrainLightImage.decode(), terrainDarkImage.decode()]);
+  await Promise.all([document.fonts.ready, portraitImage.decode()]);
   const controller = await createParticlePortrait({
     canvas: document.querySelector('#particles'),
     image: portraitImage,
@@ -301,6 +301,7 @@ async function startHero() {
     terrainAnchor,
     reducedMotion: motionPreference.matches,
     theme: root.dataset.theme,
+    initialScene: currentScene,
     onUpdate: updateControls,
   });
   page.dataset.ready = 'true';

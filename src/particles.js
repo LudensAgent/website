@@ -6,10 +6,18 @@ import {
 const GRID_SIZE = 32;
 const GRID_CELLS = GRID_SIZE * GRID_SIZE;
 const DIRTY_BLOCK_PARTICLES = 1024;
+const ORDER_BANDS = 20;
+const ORDER_COLS = 32;
+const ORDER_BUCKETS = ORDER_BANDS * ORDER_COLS;
 const LIGHT_BLUE = new Vector3(.19, .43, .82);
 const DARK_BLUE = new Vector3(.38, .64, 1.);
 const DUST_LIGHT_BLUE = new Vector3(.24, .46, .81);
 const DUST_DARK_BLUE = new Vector3(.5, .74, 1.);
+
+function yieldMainThread() {
+  if (typeof window !== 'undefined' && window.scheduler?.yield) return window.scheduler.yield();
+  return new Promise(resolve => setTimeout(resolve, 0));
+}
 
 function buildSpatialGrid(cellIds, count) {
   const counts = new Int32Array(GRID_CELLS);
@@ -25,26 +33,51 @@ function buildSpatialGrid(cellIds, count) {
   return { offsets, indices };
 }
 
-function computePortraitOrder(count, formedPositions) {
-  const BANDS = 20;
-  const order = new Int32Array(count);
-  const key = new Float32Array(count);
+/** O(N) counting/bucket sort over 20×32 spatial cells — replaces ~2.5M JS comparator calls. */
+function bucketOrder2D(count, xs, ys, stride) {
+  const counts = new Int32Array(ORDER_BUCKETS);
+  const buckets = new Uint16Array(count);
   for (let i = 0; i < count; i++) {
-    order[i] = i;
-    const px = formedPositions[i * 2];
-    const py = formedPositions[i * 2 + 1];
-    key[i] = Math.floor(Math.max(0, Math.min(.999, py)) * BANDS) * 2 + Math.max(0, Math.min(.999, px));
+    const base = stride === 2 ? i * 2 : i;
+    const x = xs[base];
+    const y = stride === 2 ? xs[base + 1] : ys[i];
+    const bx = Math.max(0, Math.min(ORDER_COLS - 1, Math.floor(x * ORDER_COLS)));
+    const by = Math.max(0, Math.min(ORDER_BANDS - 1, Math.floor(y * ORDER_BANDS)));
+    const b = by * ORDER_COLS + bx;
+    buckets[i] = b;
+    counts[b]++;
   }
-  order.sort((a, b) => key[a] - key[b]);
+  const offsets = new Int32Array(ORDER_BUCKETS);
+  let sum = 0;
+  for (let b = 0; b < ORDER_BUCKETS; b++) {
+    offsets[b] = sum;
+    sum += counts[b];
+  }
+  const order = new Int32Array(count);
+  for (let i = 0; i < count; i++) {
+    order[offsets[buckets[i]]++] = i;
+  }
   return order;
 }
 
 /**
- * Samples the unified terrain silhouette from BOTH light and dark terrain PNGs at the
- * exact same (u, v) coordinates. Toggling Light <-> Dark smoothly fades color and alpha
- * in sync with the 0.8s background transition with ZERO particle position movement.
+ * Asynchronously samples the unified terrain silhouette from BOTH light and dark terrain PNGs
+ * at identical (u, v) coordinates, yielding between small slices so Hero animation never janks.
+ * Writes directly into the pre-allocated GPU attribute buffers.
  */
-function sampleUnifiedTerrain(terrainLightImage, terrainDarkImage, count, portraitOrder) {
+async function sampleUnifiedTerrainAsync(
+  terrainLightImage,
+  terrainDarkImage,
+  count,
+  portraitOrder,
+  targetOut,
+  lightRgbaOut,
+  darkRgbaOut,
+  isDisposed,
+) {
+  await Promise.all([terrainLightImage.decode(), terrainDarkImage.decode()]);
+  if (isDisposed()) return null;
+
   const tw = Math.min(820, terrainLightImage.naturalWidth || 820);
   const th = Math.round(tw * (terrainLightImage.naturalHeight / Math.max(1, terrainLightImage.naturalWidth)));
 
@@ -53,12 +86,16 @@ function sampleUnifiedTerrain(terrainLightImage, terrainDarkImage, count, portra
   const ctxL = canvasL.getContext('2d', { willReadFrequently: true });
   ctxL.drawImage(terrainLightImage, 0, 0, tw, th);
   const dataL = ctxL.getImageData(0, 0, tw, th).data;
+  await yieldMainThread();
+  if (isDisposed()) return null;
 
   const canvasD = document.createElement('canvas');
   canvasD.width = tw; canvasD.height = th;
   const ctxD = canvasD.getContext('2d', { willReadFrequently: true });
   ctxD.drawImage(terrainDarkImage, 0, 0, tw, th);
   const dataD = ctxD.getImageData(0, 0, tw, th).data;
+  await yieldMainThread();
+  if (isDisposed()) return null;
 
   let minPx = tw, maxPx = 0, minPy = th, maxPy = 0;
   let visibleCount = 0;
@@ -87,6 +124,8 @@ function sampleUnifiedTerrain(terrainLightImage, terrainDarkImage, count, portra
       if (dataL[off + 3] >= 24 || dataD[off + 3] >= 24) visiblePixels[vp++] = row + px;
     }
   }
+  await yieldMainThread();
+  if (isDisposed()) return null;
 
   let s = 0x517cc1b7;
   const rand = () => {
@@ -94,13 +133,10 @@ function sampleUnifiedTerrain(terrainLightImage, terrainDarkImage, count, portra
     return ((s >>> 0) / 4294967296);
   };
 
-  const BANDS = 20;
   const rawU = new Float32Array(count);
   const rawV = new Float32Array(count);
   const rawLightRgba = new Uint8Array(count * 4);
   const rawDarkRgba = new Uint8Array(count * 4);
-  const tOrder = new Int32Array(count);
-  const tKey = new Float32Array(count);
 
   const clamp01 = v => Math.max(0, Math.min(1, v));
   const smooth = (a, b, x) => {
@@ -109,6 +145,7 @@ function sampleUnifiedTerrain(terrainLightImage, terrainDarkImage, count, portra
   };
   const mix = (a, b, t) => a + (b - a) * t;
 
+  let sliceStarted = performance.now();
   for (let k = 0; k < count; k++) {
     const pIdx = visiblePixels[Math.floor((k * visibleCount) / count)];
     const px = pIdx % tw;
@@ -148,43 +185,52 @@ function sampleUnifiedTerrain(terrainLightImage, terrainDarkImage, count, portra
     rawDarkRgba[k * 4 + 2] = dataD[off + 2];
     rawDarkRgba[k * 4 + 3] = dataD[off + 3];
 
-    tOrder[k] = k;
-    tKey[k] = Math.floor(clamp01(v * .999) * BANDS) * 2 + clamp01(u * .999);
+    if ((k & 8191) === 8191 && performance.now() - sliceStarted > 4.5) {
+      await yieldMainThread();
+      if (isDisposed()) return null;
+      sliceStarted = performance.now();
+    }
   }
 
-  tOrder.sort((a, b) => tKey[a] - tKey[b]);
+  const tOrder = bucketOrder2D(count, rawU, rawV, 1);
+  await yieldMainThread();
+  if (isDisposed()) return null;
 
-  const target = new Float32Array(count * 2);
   const terrainCells = new Uint16Array(count);
-  const lightRgba = new Uint8Array(count * 4);
-  const darkRgba = new Uint8Array(count * 4);
+  sliceStarted = performance.now();
   for (let rank = 0; rank < count; rank++) {
     const pi = portraitOrder[rank];
     const ti = tOrder[rank];
     const u = rawU[ti];
     const v = rawV[ti];
-    target[pi * 2] = u;
-    target[pi * 2 + 1] = v;
+    targetOut[pi * 2] = u;
+    targetOut[pi * 2 + 1] = v;
     const tcx = Math.max(0, Math.min(GRID_SIZE - 1, Math.floor(u * GRID_SIZE)));
     const tcy = Math.max(0, Math.min(GRID_SIZE - 1, Math.floor(v * GRID_SIZE)));
     terrainCells[pi] = (tcy << 5) | tcx;
     const p4 = pi * 4;
     const t4 = ti * 4;
-    lightRgba[p4] = rawLightRgba[t4];
-    lightRgba[p4 + 1] = rawLightRgba[t4 + 1];
-    lightRgba[p4 + 2] = rawLightRgba[t4 + 2];
-    lightRgba[p4 + 3] = rawLightRgba[t4 + 3];
-    darkRgba[p4] = rawDarkRgba[t4];
-    darkRgba[p4 + 1] = rawDarkRgba[t4 + 1];
-    darkRgba[p4 + 2] = rawDarkRgba[t4 + 2];
-    darkRgba[p4 + 3] = rawDarkRgba[t4 + 3];
+    lightRgbaOut[p4] = rawLightRgba[t4];
+    lightRgbaOut[p4 + 1] = rawLightRgba[t4 + 1];
+    lightRgbaOut[p4 + 2] = rawLightRgba[t4 + 2];
+    lightRgbaOut[p4 + 3] = rawLightRgba[t4 + 3];
+    darkRgbaOut[p4] = rawDarkRgba[t4];
+    darkRgbaOut[p4 + 1] = rawDarkRgba[t4 + 1];
+    darkRgbaOut[p4 + 2] = rawDarkRgba[t4 + 2];
+    darkRgbaOut[p4 + 3] = rawDarkRgba[t4 + 3];
+
+    if ((rank & 16383) === 16383 && performance.now() - sliceStarted > 4.5) {
+      await yieldMainThread();
+      if (isDisposed()) return null;
+      sliceStarted = performance.now();
+    }
   }
-  return { target, terrainCells, lightRgba, darkRgba, aspect: spanX / spanY };
+  return { terrainCells, aspect: spanX / spanY };
 }
 
-/** GPU entrance, 2.5s full-screen starfield disperse->converge morph into dual-polarity Tint terrain, and spring interaction. */
-export async function createParticlePortrait({ canvas, image, terrainLightImage, terrainDarkImage, anchor, terrainAnchor, reducedMotion, theme, onUpdate }) {
-  await Promise.all([image.decode(), terrainLightImage.decode(), terrainDarkImage.decode()]);
+/** GPU entrance, C2 curl-flow starfield morph into dual-polarity Tint terrain, and fluid spring interaction. */
+export async function createParticlePortrait({ canvas, image, terrainLightImage, terrainDarkImage, anchor, terrainAnchor, reducedMotion, theme, initialScene = 'hero', onUpdate }) {
+  await image.decode();
   const compact = matchMedia('(max-width: 700px)').matches;
   const sample = document.createElement('canvas');
   const density = Math.min(devicePixelRatio, 1.4);
@@ -285,11 +331,16 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
 
   const formedGrid = buildSpatialGrid(formedCells, count);
   const scatteredGrid = buildSpatialGrid(scatteredCells, count);
-  const portraitOrder = computePortraitOrder(count, formedPositions);
-  const terrain = sampleUnifiedTerrain(terrainLightImage, terrainDarkImage, count, portraitOrder);
-  const terrainGrid = buildSpatialGrid(terrain.terrainCells, count);
-  const terrainPositions = terrain.target;
-  const terrainAspect = terrain.aspect || 1.365;
+  const portraitOrder = bucketOrder2D(count, formedPositions, null, 2);
+
+  // Pre-allocate terrain GPU buffers so the WebGL shader compiles once and Hero starts immediately.
+  const terrainPositions = new Float32Array(count * 2);
+  const terrainLightRgba = new Uint8Array(count * 4);
+  const terrainDarkRgba = new Uint8Array(count * 4);
+  let terrainGrid = null;
+  let terrainAspect = 1.365;
+  let terrainReady = false;
+  let pendingScene = null;
 
   const context = canvas.getContext('webgl2', {
     alpha: true,
@@ -310,9 +361,12 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
   geometry.setAttribute('rgba', new BufferAttribute(colors.subarray(0, count * 4), 4, true));
   geometry.setAttribute('randoms', new BufferAttribute(randoms.subarray(0, count * 3), 3));
   geometry.setAttribute('meta', new BufferAttribute(meta.subarray(0, count * 4), 4));
-  geometry.setAttribute('worldTarget', new BufferAttribute(terrain.target, 2));
-  geometry.setAttribute('worldLightRgba', new BufferAttribute(terrain.lightRgba, 4, true));
-  geometry.setAttribute('worldDarkRgba', new BufferAttribute(terrain.darkRgba, 4, true));
+  const worldTargetAttr = new BufferAttribute(terrainPositions, 2);
+  const worldLightAttr = new BufferAttribute(terrainLightRgba, 4, true);
+  const worldDarkAttr = new BufferAttribute(terrainDarkRgba, 4, true);
+  geometry.setAttribute('worldTarget', worldTargetAttr);
+  geometry.setAttribute('worldLightRgba', worldLightAttr);
+  geometry.setAttribute('worldDarkRgba', worldDarkAttr);
 
   const offsets = new Float32Array(count * 2);
   const velocities = new Float32Array(count * 2);
@@ -367,6 +421,16 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
       varying float vAlpha;
       varying float vInnerSq;
 
+      // Divergence-free 2D curl velocity derived analytically from a smooth streamfunction.
+      vec2 flowField(vec2 uv, float t) {
+        float a = uv.x * 2.4 + t * .55;
+        float b = uv.y * 2.1 - t * .42;
+        float c = (uv.x - uv.y) * 3.1 + t * .38;
+        float dpsiDx = 2.4 * cos(a) * cos(b) + 1.55 * cos(c);
+        float dpsiDy = -2.1 * sin(a) * sin(b) - 1.55 * cos(c);
+        return vec2(dpsiDy, -dpsiDx);
+      }
+
       void main() {
         float seed = randoms.z;
         float haze = meta.x;
@@ -408,43 +472,64 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
           p = mix(p, scattered, spread * (1. - worldMix));
         }
 
-        float wm = 0.;
         float disperseAmt = 0.;
+        float shapeBlend = 0.;
         // Fixed (u, v) target across themes: Light <-> Dark only crossfades color & alpha cleanly.
         vec4 terrainRgba = mix(worldLightRgba, worldDarkRgba, dark);
         if (worldMix > 0.0001) {
-          float wDelay = seed * .20;
-          float wt = clamp((worldMix * 1.20 - wDelay), 0., 1.);
+          // Spatial breeze wave (flowing hair -> distant canopy first) + organic micro-stagger, strictly in [0, 0.24].
+          float spatialWave = clamp(position.x * .48 + (1. - position.y) * .22 + worldTarget.y * .30, 0., 1.);
+          float wDelay = spatialWave * .13 + seed * .11;
+          float wt = clamp(worldMix * 1.24 - wDelay, 0., 1.);
+
           vec2 tPos = terrainBox.xy + vec2(worldTarget.x * terrainBox.z, -worldTarget.y * terrainBox.w);
-          if (terrainRgba.a > .65) {
-            tPos += vec2(sin(time * .55 + seed * 28.) * .7, cos(time * .45 + seed * 22.) * .7) * smoothstep(.65, 1., wt) * motion;
+          // Architectural rock strata stay calm; only upper tree canopy sways gently in the breeze.
+          float canopyMask = 1. - smoothstep(.28, .44, worldTarget.y);
+          if (canopyMask > 0.001 && terrainRgba.a > .35) {
+            float sway = canopyMask * smoothstep(.72, 1., wt) * motion;
+            tPos += vec2(
+              sin(time * .65 + worldTarget.x * 7. + seed * 16.) * .68,
+              cos(time * .52 + worldTarget.y * 6. + seed * 14.) * .42
+            ) * sway;
           }
 
-          vec2 scattered = (randoms.xy - .5) * viewport * 1.12;
-          scattered += vec2(sin(time * .45 + seed * 40.), cos(time * .35 + seed * 30.)) * 8.;
+          // Full-screen starfield waypoint S with subtle continuous drift.
+          vec2 scattered = (randoms.xy - .5) * viewport * 1.14;
+          scattered += vec2(sin(time * .42 + seed * 40.), cos(time * .34 + seed * 30.)) * 9.;
 
-          if (wt < .42) {
-            float u = wt / .42;
-            float e = u * u * (3. - 2. * u);
-            float drift = sin(u * 3.14159265) * 28.;
-            p = mix(p, scattered, e) + vec2((randoms.y - .5) * drift, (seed - .5) * drift);
-            disperseAmt = e;
-            wm = 0.;
-          } else {
-            float u = (wt - .42) / .58;
-            float inv = 1. - u;
-            float e = 1. - inv * inv * inv;
-            float arc = sin(u * 3.14159265) * inv * 44.;
-            p = mix(scattered, tPos, e) + vec2((seed - .5) * arc, (randoms.x - .5) * arc * .7);
-            disperseAmt = 1. - e;
-            wm = e;
-          }
+          // C2-smooth monotonic progress: airy lift-off -> dreamy starfield cruise -> unhurried settle.
+          float w = wt * (1.34 - .34 * wt);
+          float s0 = w * w * (3. - 2. * w);
+          float s = clamp(s0 + .068 * sin(s0 * 6.2831853), 0., 1.);
+          float invS = 1. - s;
+
+          // Divergence-free 2D curl flow field shapes cohesive fluid ribbons across the starfield.
+          vec2 flowUv = mix(randoms.xy, vec2(position.x, worldTarget.y), .22);
+          vec2 curl = flowField(flowUv, time * .7 + worldMix * 1.4);
+          float minDim = min(viewport.x, viewport.y);
+          vec2 tangent = curl * (minDim * .072) + vec2(minDim * .035, -minDim * .02) * (seed - .5);
+
+          // Cubic Bezier where B(0)=p, B(1)=tPos, and B(0.5)=scattered exactly (zero ring collapse).
+          vec2 cMid = scattered * 1.3333333 - (p + tPos) * .1666667;
+          vec2 c1 = cMid - tangent;
+          vec2 c2 = cMid + tangent;
+          float invS2 = invS * invS;
+          float s2 = s * s;
+          vec2 bezierPos =
+            (invS2 * invS) * p +
+            (3. * invS2 * s) * c1 +
+            (3. * invS * s2) * c2 +
+            (s2 * s) * tPos;
+
+          float bell = sin(s * 3.14159265);
+          p = bezierPos + curl * (bell * 18.);
+          disperseAmt = clamp(bell * (1.26 - .26 * bell), 0., 1.);
+          shapeBlend = smoothstep(.30, .58, wt);
         }
 
         // Apply pointer spring interaction in BOTH Screen 1 (portrait) and Screen 2 (terrain); attenuate only mid-flight.
         p += interactionOffset * (1. - disperseAmt);
 
-        float shapeBlend = step(.42, clamp(worldMix * 1.20 - seed * .20, 0., 1.));
         float vHaze = haze * assembly * (1. - shapeBlend) * (1. - disperseAmt);
         float inner = mix(mix(.43, .22, vHaze), .38, shapeBlend);
         vInnerSq = inner * inner;
@@ -454,11 +539,20 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
         vColor = mix(uBlue, targetColor, effectiveAssembly);
         float portraitAlpha = rgba.a * (1. - .25 * vHaze);
         float terrainAlpha = terrainRgba.a;
-        vAlpha = mix(portraitAlpha, terrainAlpha, shapeBlend) * mix(meta.z, 1., effectiveAssembly);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 0., 1.);
+        // Smoothly fade ultra-faint mist dots near peak dispersion so vertex culling cuts transition overdraw.
+        float mistFade = 1. - smoothstep(.42, .84, disperseAmt) * (1. - smoothstep(.36, .52, seed));
+        vAlpha = mix(portraitAlpha, terrainAlpha, shapeBlend) * mix(meta.z, 1., effectiveAssembly) * mistFade;
         float portraitPt = pointSize * mix(1., .4 + seed * .46, vHaze);
         float terrainPt = terrainPointSize * mix(.82, 1.08, terrainRgba.a);
-        gl_PointSize = mix(portraitPt, terrainPt, shapeBlend) * mix(meta.w, 1., effectiveAssembly);
+        float ptSize = mix(portraitPt, terrainPt, shapeBlend) * mix(meta.w, 1., effectiveAssembly);
+        // Zero-cost GPU vertex cull: skip rasterization & fragment blending for invisible theme/mist dots.
+        if (vAlpha < 0.004 || ptSize < 0.2) {
+          gl_PointSize = 0.;
+          gl_Position = vec4(2., 2., 2., 1.);
+          return;
+        }
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 0., 1.);
+        gl_PointSize = ptSize;
       }`,
     fragmentShader: `
       varying vec3 vColor;
@@ -505,11 +599,13 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
   dust.frustumCulled = false;
   scene.add(dust);
 
-  const pointer = { x: -10000, y: -10000, prevX: -10000, prevY: -10000, active: false, moved: false };
+  const pointer = { x: -10000, y: -10000, prevX: -10000, prevY: -10000, vx: 0, vy: 0, active: false, moved: false };
   const events = new AbortController();
   let bounds;
   let width = 1;
   let height = 1;
+  let figureWidth = 1;
+  let terrainFitWidth = 460;
   let clock = 0;
   let entryStartedAt = 0;
   let spreadStartedAt = 0;
@@ -521,7 +617,9 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
   let worldMixCurrent = 0;
   let worldMixStartedAt = 0;
   const worldMorphDuration = 2.5;
+  let worldMorphActiveDuration = worldMorphDuration;
   let lastTime = 0;
+  let prevDelta = 0;
   let lastUpdate = -1;
   let assembled = true;
   let paused = false;
@@ -534,13 +632,31 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
   let themeTarget = initialDark;
   let themeStartedAt = 0;
   let currentDark = initialDark;
+  let baseRatio = 1;
+  let dprScale = 1;
   let ratio = 1;
+  let emaFrameMs = 16.67;
+  let slowFrames = 0;
+  let fastFrames = 0;
   canvas.dataset.particleCount = String(count);
   canvas.dataset.entryMode = entryModes[entryMode];
+
+  function applyPixelRatio() {
+    const nextRatio = Math.max(.95, baseRatio * dprScale);
+    if (Math.abs(nextRatio - ratio) < .03) return;
+    ratio = nextRatio;
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(width, height, false);
+    uniforms.pointSize.value = step * figureWidth / sampleWidth * ratio * 1.55;
+    uniforms.terrainPointSize.value = Math.max(1.35, (terrainFitWidth / 460) * ratio * 1.12);
+    dustMaterial.uniforms.ratio.value = ratio;
+  }
 
   function clearInteraction() {
     pointer.active = false;
     pointer.moved = false;
+    pointer.vx = 0;
+    pointer.vy = 0;
     if (!activeCount) return;
     for (let k = 0; k < activeCount; k++) {
       const i = activeList[k];
@@ -554,6 +670,28 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
     activeCount = 0;
     interactionAttribute.clearUpdateRanges();
     interactionAttribute.needsUpdate = true;
+  }
+
+  function activateGridCells(gOff, gIdx, box, useBox, scaleX, scaleY, marginX, marginY, px, py, filterTerrainRgba) {
+    const cx0 = useBox ? (px - box.x) / scaleX : px / scaleX + .5;
+    const cy0 = useBox ? (box.y - py) / scaleY : py / scaleY + .5;
+    const minCx = Math.max(0, Math.floor((cx0 - marginX) * GRID_SIZE));
+    const maxCx = Math.min(GRID_SIZE - 1, Math.floor((cx0 + marginX) * GRID_SIZE));
+    const minCy = Math.max(0, Math.floor((cy0 - marginY) * GRID_SIZE));
+    const maxCy = Math.min(GRID_SIZE - 1, Math.floor((cy0 + marginY) * GRID_SIZE));
+    for (let cy = minCy; cy <= maxCy; cy++) {
+      const rowBase = cy << 5;
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        const cell = rowBase | cx;
+        for (let k = gOff[cell], end = gOff[cell + 1]; k < end; k++) {
+          const i = gIdx[k];
+          if (activeMask[i]) continue;
+          if (filterTerrainRgba && filterTerrainRgba[i * 4 + 3] < 4) continue;
+          activeMask[i] = 1;
+          activeList[activeCount++] = i;
+        }
+      }
+    }
   }
 
   function updateTerrainBox() {
@@ -571,6 +709,7 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
         }
         const fitLeft = rect.left + (rect.width - fitW) * .5;
         const fitTop = rect.top + (rect.height - fitH) * .5;
+        terrainFitWidth = fitW;
         uniforms.terrainBox.value.set(fitLeft - bounds.left - width / 2, height / 2 - (fitTop - bounds.top), fitW, fitH);
         uniforms.terrainPointSize.value = Math.max(1.35, (fitW / 460) * ratio * 1.12);
         return;
@@ -580,6 +719,7 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
     const tHeight = tWidth / natAspect;
     const tLeft = width * .69 - tWidth * .5;
     const tTop = (height - tHeight) * .46;
+    terrainFitWidth = tWidth;
     uniforms.terrainBox.value.set(tLeft - width / 2, height / 2 - tTop, tWidth, tHeight);
     uniforms.terrainPointSize.value = Math.max(1.35, (tWidth / 460) * ratio * 1.12);
   }
@@ -589,7 +729,9 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
     const figure = anchor.getBoundingClientRect();
     width = bounds.width;
     height = bounds.height;
-    ratio = Math.min(devicePixelRatio, compact ? 1.25 : 1.5);
+    figureWidth = figure.width;
+    baseRatio = Math.min(devicePixelRatio, compact ? 1.25 : 1.5);
+    ratio = Math.max(.95, baseRatio * dprScale);
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
     camera.left = -width / 2; camera.right = width / 2;
@@ -597,7 +739,7 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
     camera.updateProjectionMatrix();
     uniforms.figure.value.set(figure.left - bounds.left - width / 2, height / 2 - (figure.top - bounds.top), figure.width, figure.height);
     uniforms.viewport.value.set(width, height);
-    uniforms.pointSize.value = step * figure.width / sampleWidth * ratio * 1.55;
+    uniforms.pointSize.value = step * figureWidth / sampleWidth * ratio * 1.55;
     updateTerrainBox();
     dustMaterial.uniforms.width.value = width;
     dustMaterial.uniforms.height.value = height;
@@ -635,8 +777,37 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
 
   function animate(now) {
     if (disposed) return;
-    const delta = Math.min((now - (lastTime || now)) / 1000, .033);
+    const rawMs = lastTime ? now - lastTime : 16.67;
+    const rawDelta = Math.min(rawMs / 1000, .033);
     lastTime = now;
+    // Mild frame-time smoothing damps isolated 1-frame compositor hitches without adding lag.
+    const delta = prevDelta ? rawDelta * .75 + prevDelta * .25 : rawDelta;
+    prevDelta = delta;
+
+    // Adaptive DPR protection: gently trim pixel ratio during sustained GPU pressure, restore when smooth.
+    if (rawMs > 4 && rawMs < 100 && baseRatio > 1.05) {
+      emaFrameMs += (rawMs - emaFrameMs) * .12;
+      if (emaFrameMs > 23.5) {
+        slowFrames++;
+        fastFrames = 0;
+        if (slowFrames > 18 && dprScale > .72) {
+          dprScale = Math.max(.72, dprScale - .14);
+          slowFrames = 0;
+          applyPixelRatio();
+        }
+      } else if (emaFrameMs < 17.5) {
+        fastFrames++;
+        slowFrames = 0;
+        if (fastFrames > 90 && dprScale < 1) {
+          dprScale = Math.min(1, dprScale + .14);
+          fastFrames = 0;
+          applyPixelRatio();
+        }
+      } else {
+        slowFrames = 0;
+        fastFrames = 0;
+      }
+    }
 
     if (!paused) {
       clock += delta;
@@ -648,8 +819,8 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
       spreadCurrent = spreadFrom + (spreadTarget - spreadFrom) * sEase;
       uniforms.spread.value = spreadCurrent;
 
-      // Pure linear 2.5s timeline; all easing & two-stage disperse->converge choreography live in the shader.
-      const wFrac = Math.min((clock - worldMixStartedAt) / worldMorphDuration, 1);
+      // Linear timeline with proportional reversal duration; all C2 flow choreography lives in the shader.
+      const wFrac = Math.min((clock - worldMixStartedAt) / worldMorphActiveDuration, 1);
       worldMixCurrent = worldMixFrom + (worldMixTarget - worldMixFrom) * wFrac;
       uniforms.worldMix.value = worldMixCurrent;
       if (width < 701 && worldMixCurrent > .01) updateTerrainBox();
@@ -661,10 +832,10 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
       uniforms.time.value = clock;
       uniforms.motion.value = reducedMotion ? .25 : 1;
 
-      const inTerrain = worldMixCurrent >= .98 && intro === 1;
+      const inTerrain = terrainReady && terrainGrid && worldMixCurrent >= .98 && intro === 1;
       const inPortrait = worldMixCurrent <= .02 && settled;
       const canInteract = pointer.active && (inPortrait || inTerrain);
-      const radius = width < 701 ? 50 : 75;
+      const radius = width < 701 ? 52 : 78;
       const radiusSq = radius * radius;
       const figure = uniforms.figure.value;
       const tBox = uniforms.terrainBox.value;
@@ -674,7 +845,14 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
       const midX = useMidpoint ? pointer.prevX + sweepDx * .5 : pointer.x;
       const midY = useMidpoint ? pointer.prevY + sweepDy * .5 : pointer.y;
 
+      const wakeLerp = 1 - Math.exp(-18 * delta);
       if (canInteract) {
+        const invDt = 1 / Math.max(delta, .008);
+        const rawVx = pointer.moved ? Math.max(-1350, Math.min(1350, sweepDx * invDt)) : 0;
+        const rawVy = pointer.moved ? Math.max(-1350, Math.min(1350, sweepDy * invDt)) : 0;
+        pointer.vx += (rawVx - pointer.vx) * wakeLerp;
+        pointer.vy += (rawVy - pointer.vy) * wakeLerp;
+
         const grid = inTerrain ? terrainGrid : (assembled ? formedGrid : scatteredGrid);
         const box = inTerrain ? tBox : figure;
         const useBox = inTerrain || assembled;
@@ -683,39 +861,29 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
         const marginX = (radius + 6) / Math.max(scaleX, 1);
         const marginY = (radius + 6) / Math.max(scaleY, 1);
         const { offsets: gOff, indices: gIdx } = grid;
-        const activateAt = (px, py) => {
-          const cx0 = useBox ? (px - box.x) / scaleX : px / scaleX + .5;
-          const cy0 = useBox ? (box.y - py) / scaleY : py / scaleY + .5;
-          const minCx = Math.max(0, Math.floor((cx0 - marginX) * GRID_SIZE));
-          const maxCx = Math.min(GRID_SIZE - 1, Math.floor((cx0 + marginX) * GRID_SIZE));
-          const minCy = Math.max(0, Math.floor((cy0 - marginY) * GRID_SIZE));
-          const maxCy = Math.min(GRID_SIZE - 1, Math.floor((cy0 + marginY) * GRID_SIZE));
-          for (let cy = minCy; cy <= maxCy; cy++) {
-            const rowBase = cy << 5;
-            for (let cx = minCx; cx <= maxCx; cx++) {
-              const cell = rowBase | cx;
-              for (let k = gOff[cell], end = gOff[cell + 1]; k < end; k++) {
-                const i = gIdx[k];
-                if (!activeMask[i]) {
-                  activeMask[i] = 1;
-                  activeList[activeCount++] = i;
-                }
-              }
-            }
-          }
-        };
-        activateAt(pointer.x, pointer.y);
-        if (useMidpoint) activateAt(midX, midY);
+        // Skip complementary terrain particles that are transparent in the current theme (~45% less CPU work).
+        const filterTerrainRgba = inTerrain
+          ? (currentDark < .02 ? terrainLightRgba : currentDark > .98 ? terrainDarkRgba : null)
+          : null;
+        activateGridCells(gOff, gIdx, box, useBox, scaleX, scaleY, marginX, marginY, pointer.x, pointer.y, filterTerrainRgba);
+        if (useMidpoint) {
+          activateGridCells(gOff, gIdx, box, useBox, scaleX, scaleY, marginX, marginY, midX, midY, filterTerrainRgba);
+        }
         pointer.prevX = pointer.x;
         pointer.prevY = pointer.y;
         pointer.moved = false;
+      } else {
+        pointer.vx *= 1 - wakeLerp;
+        pointer.vy *= 1 - wakeLerp;
       }
 
       if (activeCount > 0) {
-        const damping = Math.exp(-10 * delta);
+        const damping = Math.exp(-9.5 * delta);
         const motionVal = uniforms.motion.value;
         const wScaled = width * 1.08;
         const hScaled = height * 1.08;
+        const wakeX = pointer.vx * .52;
+        const wakeY = pointer.vy * .52;
         let minDirty = count;
         let maxDirty = -1;
         let dirtyBlockTotal = 0;
@@ -726,8 +894,8 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
           const offset = i * 2;
           const oldX = offsets[offset];
           const oldY = offsets[offset + 1];
-          let forceX = -oldX * 46;
-          let forceY = -oldY * 46;
+          let forceX = -oldX * 44;
+          let forceY = -oldY * 44;
 
           if (canInteract) {
             let x;
@@ -758,18 +926,22 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
             const distSq = dx * dx + dy * dy;
             if (distSq < radiusSq) {
               const distance = distSq > 1 ? Math.sqrt(distSq) : 1;
-              const force = (1 - distance / radius) * 1000 / distance;
-              forceX += dx * force;
-              forceY += dy * force;
+              const falloff = 1 - distance / radius;
+              const smoothFalloff = falloff * falloff * (3 - 2 * falloff);
+              const force = (smoothFalloff * 960) / distance;
+              forceX += dx * force + wakeX * smoothFalloff;
+              forceY += dy * force + wakeY * smoothFalloff;
             } else if (useMidpoint) {
               const mdx = px - midX;
               const mdy = py - midY;
               const mDistSq = mdx * mdx + mdy * mdy;
               if (mDistSq < radiusSq) {
                 const distance = mDistSq > 1 ? Math.sqrt(mDistSq) : 1;
-                const force = (1 - distance / radius) * 850 / distance;
-                forceX += mdx * force;
-                forceY += mdy * force;
+                const falloff = 1 - distance / radius;
+                const smoothFalloff = falloff * falloff * (3 - 2 * falloff);
+                const force = (smoothFalloff * 820) / distance;
+                forceX += mdx * force + wakeX * smoothFalloff * .85;
+                forceY += mdy * force + wakeY * smoothFalloff * .85;
               }
             }
           }
@@ -889,6 +1061,53 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
     if (worldMixCurrent > .01) updateTerrainBox();
   }, { signal: events.signal, passive: true });
 
+  function applySceneTransition(nextScene) {
+    const target = nextScene === 'worlds' ? 1 : 0;
+    if (target === worldMixTarget) return;
+    clearInteraction();
+    worldMixFrom = worldMixCurrent;
+    worldMixTarget = target;
+    worldMixStartedAt = clock;
+    worldMorphActiveDuration = Math.max(.7, worldMorphDuration * Math.abs(target - worldMixCurrent));
+    updateTerrainBox();
+    if (paused) {
+      worldMixCurrent = target;
+      worldMixFrom = target;
+      uniforms.worldMix.value = target;
+      renderer.render(scene, camera);
+    }
+    schedule();
+  }
+
+  // Prepare Scene 2 terrain in non-blocking slices; direct #worlds loads await immediately.
+  const terrainPromise = sampleUnifiedTerrainAsync(
+    terrainLightImage,
+    terrainDarkImage,
+    count,
+    portraitOrder,
+    terrainPositions,
+    terrainLightRgba,
+    terrainDarkRgba,
+    () => disposed,
+  ).then(result => {
+    if (!result || disposed) return;
+    terrainGrid = buildSpatialGrid(result.terrainCells, count);
+    terrainAspect = result.aspect || 1.365;
+    worldTargetAttr.needsUpdate = true;
+    worldLightAttr.needsUpdate = true;
+    worldDarkAttr.needsUpdate = true;
+    terrainReady = true;
+    updateTerrainBox();
+    if (pendingScene === 'worlds') {
+      pendingScene = null;
+      applySceneTransition('worlds');
+    }
+  }).catch(error => {
+    console.error('Background terrain sampling failed:', error);
+  });
+
+  if (initialScene === 'worlds') await terrainPromise;
+
   resize();
   await renderer.compileAsync(scene, camera);
   renderer.render(scene, camera);
@@ -909,20 +1128,12 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
     },
     toggle() { reducedMotion = false; transition(!assembled); return assembled; },
     setScene(nextScene) {
-      const target = nextScene === 'worlds' ? 1 : 0;
-      if (target === worldMixTarget) return;
-      clearInteraction();
-      worldMixFrom = worldMixCurrent;
-      worldMixTarget = target;
-      worldMixStartedAt = clock;
-      updateTerrainBox();
-      if (paused) {
-        worldMixCurrent = target;
-        worldMixFrom = target;
-        uniforms.worldMix.value = target;
-        renderer.render(scene, camera);
+      if (nextScene === 'worlds' && !terrainReady) {
+        pendingScene = 'worlds';
+        return;
       }
-      schedule();
+      pendingScene = null;
+      applySceneTransition(nextScene);
     },
     replay() {
       reducedMotion = false;
