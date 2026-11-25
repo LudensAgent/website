@@ -50,7 +50,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
 button, a { -webkit-tap-highlight-color: transparent; }
 button { font: inherit; }
 button, a { touch-action: manipulation; }
@@ -60,18 +60,70 @@ button:disabled { cursor: wait; opacity: .45; }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-offset: 6px; }
 button, a, .theme-indicator { transition: color .25s, background .25s, border-color .25s, transform .25s, opacity .25s; }
 svg { display: block; }
-.hero { min-height: 680px; height: 100svh; position: relative; overflow: clip; isolation: isolate; background: var(--bg); }
+
+.page { position: relative; width: 100%; height: 100svh; min-height: 540px; overflow: hidden; isolation: isolate; }
+
+/* Persistent full-viewport particle & orbital scene */
+.stage-backdrop { position: fixed; inset: 0; z-index: 0; overflow: clip; pointer-events: none; background: var(--bg); }
 .atmosphere { position: absolute; inset: 0; background: radial-gradient(ellipse at 69% 52%, var(--halo), transparent 63%); pointer-events: none; }
 .atmosphere::after { content: ''; position: absolute; inset: 0; opacity: .18; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.94' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23838c9d' opacity='.18' filter='url(%23n)' d='M0 0h180v180H0z'/%3E%3C/svg%3E"); }
-/* Sparse, fading contours sit behind the portrait and leave the copy clear. */
-.background-lines { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--blue); opacity: .28; pointer-events: none; }
+.background-lines { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--blue); opacity: .28; pointer-events: none; transition: opacity .9s cubic-bezier(.22, 1, .36, 1); }
+.page[data-scene='worlds'] .background-lines { opacity: .07; }
 .background-lines path { stroke-width: 1; vector-effect: non-scaling-stroke; }
-.header { position: absolute; inset: 0 0 auto; z-index: 5; display: flex; align-items: center; gap: 46px; padding: 31px 3.6%; }
+
+.portrait-anchor { position: absolute; height: min(127%, 84vw); aspect-ratio: 2 / 3; left: 69%; top: 5%; transform: translateX(-50%); pointer-events: none; }
+.portrait-fallback, .terrain-fallback { width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .6s ease; }
+.static-portrait .portrait-fallback { opacity: 1; }
+.static-portrait[data-scene='worlds'] .portrait-fallback { opacity: 0; }
+.static-portrait[data-scene='worlds'] .terrain-fallback { opacity: 1; }
+#particles { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; touch-action: none; will-change: transform; }
+.reading-shade { position: absolute; z-index: 2; inset: 0; pointer-events: none; background: linear-gradient(90deg, var(--bg) 0%, transparent 15%), linear-gradient(0deg, var(--bg), transparent 15%); opacity: .8; transition: opacity .7s ease; }
+.page[data-scene='worlds'] .reading-shade { opacity: 0; }
+
+/* Orbits smoothly transform in sync with the 2.5s disperse -> unhurried converge wave */
+.orbits {
+  position: absolute;
+  width: min(72vw, 1080px);
+  aspect-ratio: 1;
+  left: 68%;
+  top: 57%;
+  transform: translate(-50%, -50%) rotate(-23deg);
+  pointer-events: none;
+  transition: transform 2.5s cubic-bezier(.32, 0, .2, 1);
+  will-change: transform;
+}
+.page[data-scene='worlds'] .orbits {
+  left: 65%;
+  transform: translate(-50%, -53%) rotate(-14deg) scale(.88, .64);
+}
+.orbit { position: absolute; border: 1px solid var(--line); border-radius: 50%; transition: opacity .75s ease; }
+.orbit-one { inset: 7%; transform: scaleX(.84); }
+.orbit-two { inset: 1%; border-style: dashed; border-color: var(--line); opacity: .7; }
+.orbit-three { inset: 16%; transform: scaleX(1.13); border-top-color: transparent; border-left-color: transparent; opacity: .7; }
+.page[data-scene='worlds'] .orbit-one,
+.page[data-scene='worlds'] .orbit-two,
+.page[data-scene='worlds'] .orbit-star { opacity: 0; }
+.page[data-scene='worlds'] .orbit-three { opacity: 1; }
+.orbit-star { position: absolute; height: 4px; width: 4px; background: var(--blue); box-shadow: 0 0 12px var(--blue); transition: opacity .6s ease; }
+.star-one { top: 16%; left: 23%; }
+.star-two { right: 6%; bottom: 27%; width: 6px; height: 6px; }
+.terrain-cross { position: absolute; width: 10px; height: 10px; opacity: 0; transition: opacity .75s ease .35s; }
+.page[data-scene='worlds'] .terrain-cross { opacity: .58; }
+.terrain-cross::before, .terrain-cross::after { content: ''; position: absolute; background: var(--blue); }
+.terrain-cross::before { left: 50%; top: 0; bottom: 0; width: 1px; transform: translateX(-50%); }
+.terrain-cross::after { top: 50%; left: 0; right: 0; height: 1px; transform: translateY(-50%); }
+.cross-left { left: 16%; bottom: 22%; }
+.cross-right { right: 11%; top: 38%; }
+
+/* Fixed top header */
+.header { position: fixed; inset: 0 0 auto; z-index: 10; display: flex; align-items: center; gap: 38px; padding: 31px 3.6%; pointer-events: none; }
+.header > * { pointer-events: auto; }
 .brand { display: inline-flex; align-items: center; gap: 11px; font-size: 21px; font-weight: 650; letter-spacing: -.8px; white-space: nowrap; }
 .whale-logo { width: 40px; height: auto; }
-.navigation { margin-left: auto; display: flex; gap: 31px; font-size: 12px; font-weight: 500; }
-.navigation a { color: var(--muted); }
-.navigation a:hover, .button-text:hover { color: var(--blue); }
+.navigation { margin-left: auto; display: flex; gap: 30px; font-size: 12px; font-weight: 500; }
+.navigation a { color: var(--muted); position: relative; }
+.navigation a:hover, .navigation a[aria-current='true'], .button-text:hover { color: var(--blue); }
+.navigation a[aria-current='true']::after { content: ''; position: absolute; left: 0; right: 0; bottom: -5px; height: 1px; background: var(--blue); }
 .navigation span { margin-left: 6px; }
 .theme-switch { position: relative; display: flex; padding: 4px; border: 1px solid var(--line); border-radius: 30px; background: var(--panel); backdrop-filter: blur(15px); }
 .theme-switch button { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 7px; border: 0; background: none; padding: 8px 15px; font-size: 12px; min-width: 79px; border-radius: 25px; color: var(--muted); }
@@ -80,22 +132,127 @@ svg { display: block; }
 .theme-indicator { position: absolute; left: 4px; top: 4px; bottom: 4px; width: calc(50% - 4px); background: var(--bg); border-radius: 24px; box-shadow: 0 1px 8px #10234c0c; transition: transform .35s ease, background .35s; }
 [data-theme='dark'] .theme-indicator { transform: translateX(100%); background: #edf3ff; }
 [data-theme='dark'] .theme-switch button[aria-pressed='true'] { color: #35568d; }
-.portrait-anchor { position: absolute; height: min(127%, 84vw); aspect-ratio: 2 / 3; left: 69%; top: 5%; transform: translateX(-50%); pointer-events: none; }
-.portrait-fallback { width: 100%; height: 100%; object-fit: contain; opacity: 0; }
-.static-portrait .portrait-fallback { opacity: 1; }
-#particles { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; touch-action: pan-y; }
-.reading-shade { position: absolute; z-index: 2; inset: 0; pointer-events: none; background: linear-gradient(90deg, var(--bg) 0%, transparent 15%), linear-gradient(0deg, var(--bg), transparent 15%); opacity: .8; }
+
+.particle-controls {
+  position: absolute;
+  top: 84px;
+  right: 3.6%;
+  display: flex;
+  align-items: center;
+  padding: 4px 7px;
+  gap: 5px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  backdrop-filter: blur(16px);
+  border-radius: 30px;
+  transition: opacity .45s ease, transform .55s cubic-bezier(.22, 1, .36, 1), visibility .45s;
+}
+.page[data-scene='worlds'] .particle-controls { opacity: 0; transform: translateY(-10px); visibility: hidden; pointer-events: none; }
+.particle-controls button { border: 0; background: transparent; border-radius: 25px; display: flex; align-items: center; justify-content: center; height: 36px; color: var(--muted); }
+.particle-controls button:hover { color: var(--blue); background: #6697ef0d; }
+.particle-controls svg { width: 16px; height: 16px; }
+.replay-button, .pause-button { width: 36px; }
+.replay-button svg, .pause-button svg { stroke: currentColor; fill: none; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.disperse-button { gap: 9px; min-width: 110px; padding: 0 8px; font-size: 11px; }
+.disperse-button svg { fill: currentColor; }
+.control-divider { height: 14px; width: 1px; background: var(--line); }
+
+/* Minimal 2-scene vertical rail indicator */
+.scene-rail {
+  position: fixed;
+  right: 1.5%;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.scene-rail button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.scene-rail button span {
+  display: block;
+  width: 2px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--line);
+  transition: height .35s cubic-bezier(.22, 1, .36, 1), background .35s ease;
+}
+.scene-rail button:hover span { background: var(--muted); }
+.scene-rail button[aria-current='step'] span { height: 22px; background: var(--blue); }
+
+/* Full-screen stacked discrete scenes synced to the 2.5s disperse (0..0.85s) -> unhurried converge (0.85..2.5s) beat */
+.scene {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+.scene-hero {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: none;
+  transition: opacity .95s cubic-bezier(.16, 1, .3, 1) .82s, visibility 0s linear .82s;
+}
+.page[data-scene='worlds'] .scene-hero {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .65s cubic-bezier(.4, 0, .6, 1) 0s, visibility 0s linear .65s;
+}
+.scene-hero .hero-copy,
+.scene-hero .telemetry,
+.scene-hero .footer {
+  transition: opacity 1.05s cubic-bezier(.16, 1, .3, 1) .86s, transform 1.25s cubic-bezier(.16, 1, .3, 1) .86s;
+}
+.page[data-scene='worlds'] .scene-hero .hero-copy {
+  opacity: 0;
+  transform: translateY(calc(-45% - 18px));
+  transition: opacity .60s cubic-bezier(.4, 0, .6, 1) 0s, transform .72s cubic-bezier(.4, 0, .6, 1) 0s;
+}
+.page[data-scene='worlds'] .scene-hero .telemetry {
+  opacity: 0;
+  transform: translateY(-12px);
+  transition: opacity .52s ease 0s, transform .62s ease 0s;
+}
+.page[data-scene='worlds'] .scene-hero .footer {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity .52s ease 0s, transform .62s ease 0s;
+}
+
+.scene-worlds {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transition: opacity .62s cubic-bezier(.4, 0, .6, 1) 0s, visibility 0s linear .62s;
+}
+.page[data-scene='worlds'] .scene-worlds {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity .85s cubic-bezier(.16, 1, .3, 1) .74s, visibility 0s linear .74s;
+}
+
+/* Scene 1: Hero */
 .hero-copy { position: absolute; z-index: 3; left: 8%; top: 50%; transform: translateY(-45%); width: 45%; pointer-events: none; }
 .hero-copy a { pointer-events: auto; }
 .eyebrow { color: var(--muted); font: 10px var(--mono); letter-spacing: 2.6px; display: flex; align-items: center; gap: 10px; margin: 0 0 25px; }
 .eyebrow span { width: 5px; height: 5px; background: var(--blue); border-radius: 50%; box-shadow: 0 0 0 4px #578ce910; }
 h1 { margin: 0; font-size: clamp(78px, 7.3vw, 132px); font-weight: 450; letter-spacing: -.068em; line-height: .98; }
 h1 > span { color: var(--blue); }
-h1 .title-period { display: inline-block; color: var(--blue); margin-left: -.045em; }
+.title-period { display: inline-block; color: var(--blue); margin-left: -.045em; }
 .small-rule { display: block; width: 28px; height: 2px; background: var(--blue); margin: 27px 0 18px; }
 .description { margin: 0; font-size: clamp(17px, 1.5vw, 25px); letter-spacing: -.65px; font-weight: 500; line-height: 1.5; }
-/* The multilingual echo under the title: small, muted, typed like the telemetry caption. */
-.description-translation { display: flex; align-items: center; gap: 4px; height: 1.9em; margin: 6px 0 0; color: var(--muted); font-family: 'IBM Plex Mono', 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Malgun Gothic', 'Segoe UI', sans-serif; font-size: clamp(10px, .58vw, 12px); line-height: 1.9; letter-spacing: .015em; white-space: nowrap; overflow: hidden; }
+.description-translation { display: flex; align-items: center; gap: 4px; height: 1.9em; margin: 6px 0 0; color: var(--muted); font-family: 'IBM Plex Mono', 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Malgun Gothic', 'Segoe UI', sans-serif; font-size: clamp(10px, .58vw, 12px); line-height: 1.9; letter-spacing: .015em; white-space: nowrap; overflow: hidden; contain: layout style; }
 .translation-cursor { flex: none; width: 1px; height: 1.05em; background: var(--blue); animation: cursor-blink 1s steps(1, end) infinite; }
 .mobile-break { display: none; }
 .intro { color: var(--muted); font-size: 13px; line-height: 1.9; margin: 15px 0 25px; letter-spacing: .08px; }
@@ -109,44 +266,149 @@ h1 .title-period { display: inline-block; color: var(--blue); margin-left: -.045
 .manifesto { margin: 35px 0 0; font: 10px var(--mono); letter-spacing: 2.7px; color: var(--faint); line-height: 2; }
 .manifesto i { font-style: normal; margin: 0 5px; }
 .manifesto > span { display: block; }
-.orbits { position: absolute; width: min(72vw, 1080px); aspect-ratio: 1; left: 68%; top: 57%; transform: translate(-50%, -50%) rotate(-23deg); pointer-events: none; }
-.orbit { position: absolute; border: 1px solid var(--line); border-radius: 50%; }
-.orbit-one { inset: 7%; transform: scaleX(.84); }
-.orbit-two { inset: 1%; border-style: dashed; border-color: var(--line); opacity: .7; }
-.orbit-three { inset: 16%; transform: scaleX(1.13); border-top-color: transparent; border-left-color: transparent; }
-.orbit-star { position: absolute; height: 4px; width: 4px; background: var(--blue); box-shadow: 0 0 12px var(--blue); }
-.star-one { top: 16%; left: 23%; }.star-two { right: 6%; bottom: 27%; width: 6px; height: 6px; }
+
 .telemetry { position: absolute; z-index: 3; top: 25%; right: 4.2%; width: 176px; color: var(--muted); font: 10px/1.8 var(--mono); }
 .telemetry-line { display: block; height: 2px; width: 23px; background: var(--blue); margin-bottom: 16px; }
 .telemetry > p { font-family: 'Manrope Variable', sans-serif; font-size: 15px; line-height: 1.8; letter-spacing: .2px; margin: 0 0 30px; }
 .telemetry-details { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: 1px; }
-.progress-track { height: 1px; background: var(--line); margin: 9px 0; }
-#progress-fill { width: 0; height: 100%; background: var(--blue); }
-.telemetry-caption { display: block; min-height: 3.6em; font-size: 10px; letter-spacing: .3px; }
-.hero[data-assembly='assembled'] .telemetry-caption::after { content: ''; display: inline-block; width: 1px; height: 1.1em; margin-left: 3px; vertical-align: -.15em; background: var(--blue); animation: cursor-blink 1s steps(1, end) infinite; }
+.progress-track { height: 1px; background: var(--line); margin: 9px 0; overflow: hidden; }
+#progress-fill { width: 100%; height: 100%; background: var(--blue); transform-origin: left center; transform: scaleX(0); will-change: transform; }
+.telemetry-caption { display: block; min-height: 3.6em; font-size: 10px; letter-spacing: .3px; contain: layout style; }
+.page[data-assembly='assembled'] .telemetry-caption::after { content: ''; display: inline-block; width: 1px; height: 1.1em; margin-left: 3px; vertical-align: -.15em; background: var(--blue); animation: cursor-blink 1s steps(1, end) infinite; }
 .motion-paused .telemetry-caption::after, .motion-paused .translation-cursor { animation-play-state: paused !important; }
 @keyframes cursor-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
-.footer { position: absolute; bottom: 28px; left: 3.8%; right: 3.8%; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+
+.footer { position: absolute; bottom: 28px; left: 3.8%; right: 3.8%; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 20px; pointer-events: none; }
+.footer > * { pointer-events: auto; }
 .footer-note { font: 8px var(--mono); color: var(--muted); letter-spacing: 1.3px; margin: 0; display: flex; align-items: center; gap: 8px; }
 .status-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--blue); }
 .footer-note-extra { margin-left: -6px; }
-.particle-controls { position: absolute; top: 84px; right: 3.6%; display: flex; align-items: center; padding: 4px 7px; gap: 5px; border: 1px solid var(--line); background: var(--panel); backdrop-filter: blur(16px); border-radius: 30px; }
-.particle-controls button { border: 0; background: transparent; border-radius: 25px; display: flex; align-items: center; justify-content: center; height: 36px; color: var(--muted); }
-.particle-controls button:hover { color: var(--blue); background: #6697ef0d; }
-.particle-controls svg { width: 16px; height: 16px; }
-.replay-button, .pause-button { width: 36px; }
-.replay-button svg, .pause-button svg { stroke: currentColor; fill: none; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
-.disperse-button { gap: 9px; min-width: 110px; padding: 0 8px; font-size: 11px; }
-.disperse-button svg { fill: currentColor; }
-.control-divider { height: 14px; width: 1px; background: var(--line); }
+.scroll-cue {
+  border: 0;
+  background: none;
+  padding: 6px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 9px var(--mono);
+  letter-spacing: .16em;
+  color: var(--muted);
+}
+.scroll-cue svg { width: 13px; height: 13px; fill: none; stroke: var(--blue); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: transform .25s ease; }
+.scroll-cue:hover { color: var(--blue); }
+.scroll-cue:hover svg { transform: translateY(3px); }
 .interaction-hint { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--muted); font: 8px var(--mono); letter-spacing: 1.3px; }
 .interaction-hint svg { width: 15px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.3; }
+
+/* Scene 2: Compatible Worlds — Minecraft */
+.worlds-inner {
+  min-height: 100svh;
+  padding: clamp(112px, 14svh, 178px) 8vw 42px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.worlds-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: 24px;
+  align-items: center;
+  flex: 1;
+}
+.worlds-copy {
+  grid-column: 1 / span 5;
+  max-width: 440px;
+}
+
+/* Staggered unhurried entrance synced to the long particle converge tail (0.78s -> 2.48s) */
+.worlds-eyebrow,
+.worlds-copy h2,
+.worlds-block-current,
+.worlds-rule,
+.worlds-block-archive,
+.terrain-caption,
+.worlds-footer {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity .52s cubic-bezier(.4, 0, .6, 1) 0s, transform .60s cubic-bezier(.4, 0, .6, 1) 0s;
+}
+.page[data-scene='worlds'] .worlds-eyebrow { opacity: 1; transform: none; transition: opacity .96s cubic-bezier(.16, 1, .3, 1) .78s, transform 1.15s cubic-bezier(.16, 1, .3, 1) .78s; }
+.page[data-scene='worlds'] .worlds-copy h2 { opacity: 1; transform: none; transition: opacity 1.00s cubic-bezier(.16, 1, .3, 1) .90s, transform 1.20s cubic-bezier(.16, 1, .3, 1) .90s; }
+.page[data-scene='worlds'] .worlds-block-current { opacity: 1; transform: none; transition: opacity 1.00s cubic-bezier(.16, 1, .3, 1) 1.06s, transform 1.20s cubic-bezier(.16, 1, .3, 1) 1.06s; }
+.page[data-scene='worlds'] .worlds-rule { opacity: 1; transform: none; transition: opacity .95s cubic-bezier(.16, 1, .3, 1) 1.14s, transform 1.12s cubic-bezier(.16, 1, .3, 1) 1.14s; }
+.page[data-scene='worlds'] .worlds-block-archive { opacity: 1; transform: none; transition: opacity 1.00s cubic-bezier(.16, 1, .3, 1) 1.22s, transform 1.20s cubic-bezier(.16, 1, .3, 1) 1.22s; }
+.page[data-scene='worlds'] .terrain-caption { opacity: 1; transform: none; transition: opacity 1.00s cubic-bezier(.16, 1, .3, 1) 1.12s, transform 1.20s cubic-bezier(.16, 1, .3, 1) 1.12s; }
+.page[data-scene='worlds'] .worlds-footer { opacity: 1; transform: none; transition: opacity 1.00s cubic-bezier(.16, 1, .3, 1) 1.32s, transform 1.18s cubic-bezier(.16, 1, .3, 1) 1.32s; }
+
+.worlds-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 24px;
+  color: var(--muted);
+  font: 11px/1.4 var(--mono);
+  letter-spacing: .16em;
+}
+.worlds-eyebrow span { display: inline-block; width: 28px; height: 1px; background: var(--blue); flex: none; }
+.worlds-copy h2 {
+  margin: 0;
+  font-size: clamp(64px, 6.67vw, 112px);
+  font-weight: 450;
+  line-height: 1;
+  letter-spacing: -.076em;
+  color: var(--ink);
+}
+.worlds-copy h2 .title-period { margin-left: -.02em; }
+
+.worlds-blocks { margin-top: 44px; max-width: 397px; }
+.worlds-label { margin: 0 0 11px; font: 11px/1.4 var(--mono); letter-spacing: .16em; color: var(--faint); }
+.worlds-block h3 { margin: 0 0 11px; font-weight: 500; letter-spacing: -.03em; line-height: 1.25; color: var(--ink); }
+.worlds-block-current h3 { font-size: clamp(22px, 1.74vw, 28px); }
+.worlds-block-archive h3 { font-size: clamp(18px, 1.39vw, 22px); }
+.worlds-text { margin: 0; max-width: 380px; font-size: clamp(14.5px, 1.11vw, 16.5px); line-height: 1.65; color: var(--muted); }
+.worlds-rule { border: 0; height: 1px; background: var(--line); margin: 28px 0 26px; }
+.worlds-repo-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding-bottom: 5px;
+  font-size: 14px;
+  font-weight: 580;
+  letter-spacing: -.01em;
+  color: var(--ink);
+  border-bottom: 1px solid color-mix(in srgb, var(--blue) 52%, transparent);
+}
+.worlds-repo-link i { font-style: normal; color: var(--blue); display: inline-block; transition: transform .18s cubic-bezier(.22, 1, .36, 1); }
+.worlds-repo-link:hover { color: var(--blue); border-bottom-color: var(--blue); }
+.worlds-repo-link:hover i { transform: translate(3px, -3px); }
+
+.worlds-visual {
+  grid-column: 6 / span 7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.terrain-anchor { position: relative; width: min(100%, 48vw, calc(64svh * 1.365)); aspect-ratio: 1024 / 750; margin: 0 auto; }
+.terrain-fallback { position: absolute; inset: 0; }
+.static-portrait[data-scene='worlds'] .terrain-fallback-light { opacity: 1; }
+.static-portrait[data-scene='worlds'] .terrain-fallback-dark { opacity: 0; }
+[data-theme='dark'] .static-portrait[data-scene='worlds'] .terrain-fallback-light { opacity: 0; }
+[data-theme='dark'] .static-portrait[data-scene='worlds'] .terrain-fallback-dark { opacity: 1; }
+.terrain-caption { width: min(100%, 48vw, calc(64svh * 1.365)); text-align: right; margin: 22px auto 0; font: 11px/1.4 var(--mono); letter-spacing: .04em; color: var(--muted); white-space: nowrap; }
+
+.worlds-footer { margin-top: 36px; padding-top: 20px; border-top: 1px solid var(--line); }
+.worlds-footer p { margin: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px 16px; font-size: 13.5px; line-height: 1.6; }
+.worlds-footer strong { font-weight: 600; color: var(--ink); letter-spacing: -.01em; }
+.worlds-footer span { color: var(--muted); }
+
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .motion-paused .orbit-star { box-shadow: none; }
+
 @media (max-width: 1599px) { .telemetry { display: none; } }
 @media (max-width: 1350px) { .portrait-anchor { left: 73%; }.footer-note-extra { display: none; } }
-/* Size from the CSS viewport, so 4K at 125% also gets a readable hierarchy.
-   The height cap keeps wide, shallow windows from inheriting an oversized title. */
 @media (min-width: 1600px) {
   .hero-copy { left: 7%; width: 39%; }
   .header { padding-top: 35px; }
@@ -171,19 +433,44 @@ h1 .title-period { display: inline-block; color: var(--blue); margin-left: -.045
   .footer { bottom: clamp(28px, 2.3svh, 44px); }
   .footer-note, .interaction-hint { font-size: clamp(9.5px, .36vw, 13px); letter-spacing: .12em; }
   .interaction-hint svg { width: 1.7em; height: 2.3em; }
+
+  /* Mirror Hero's commanding 2K / 4K fluid scale & balanced focal mass for Scene 2 */
+  .worlds-inner { padding: clamp(118px, 12.5svh, 200px) 7vw clamp(36px, 3svh, 58px); }
+  .worlds-copy { grid-column: 1 / span 5; max-width: min(36vw, 780px); }
+  .worlds-visual { grid-column: 6 / span 7; align-items: center; }
+  .worlds-eyebrow { font-size: clamp(12px, .58vw, 20px); letter-spacing: .2em; margin-bottom: clamp(22px, 1.8svh, 40px); }
+  .worlds-eyebrow span { width: clamp(28px, 1.4vw, 48px); }
+  .worlds-copy h2 { font-size: clamp(96px, min(calc(54px + 4.1vw), 14.5svh), 216px); }
+  .worlds-blocks { margin-top: clamp(38px, 3.8svh, 76px); max-width: min(34vw, 700px); }
+  .worlds-label { font-size: clamp(12px, .54vw, 18px); letter-spacing: .18em; margin-bottom: clamp(12px, 1svh, 20px); }
+  .worlds-block-current h3 { font-size: clamp(28px, calc(12px + 1.05vw), 48px); }
+  .worlds-block-archive h3 { font-size: clamp(23px, calc(10px + .82vw), 38px); }
+  .worlds-text { font-size: clamp(17px, calc(9px + .62vw), 28px); max-width: min(33vw, 680px); }
+  .worlds-rule { margin: clamp(28px, 2.8svh, 52px) 0; }
+  .worlds-repo-link { font-size: clamp(15px, calc(10px + .42vw), 24px); margin-top: clamp(20px, 1.8svh, 34px); }
+  .terrain-anchor, .terrain-caption { width: min(100%, 49vw, calc(66svh * 1.365)); }
+  .terrain-caption { font-size: clamp(12px, .52vw, 18px); margin-top: clamp(18px, 1.6svh, 30px); }
+  .worlds-footer { margin-top: clamp(32px, 2.6svh, 54px); padding-top: clamp(20px, 1.6svh, 30px); }
+  .worlds-footer p { font-size: clamp(15px, .68vw, 23px); }
 }
-@media (max-width: 1000px) and (min-width: 701px) { .header { gap: 25px; }.navigation { gap: 20px; }.hero-copy { left: 6.5%; }.description { max-width: 340px; }.hero-actions { gap: 15px; }.button-primary { gap: 15px; padding: 14px; }.portrait-anchor { left: 80%; height: 115%; top: 9%; }.reading-shade { background: linear-gradient(90deg,var(--bg) 10%,transparent 60%),linear-gradient(0deg,var(--bg),transparent 13%); }.manifesto { margin-top: 26px; } }
+@media (max-width: 1000px) and (min-width: 701px) {
+  .header { gap: 25px; }.navigation { gap: 20px; }.hero-copy { left: 6.5%; }.description { max-width: 340px; }.hero-actions { gap: 15px; }.button-primary { gap: 15px; padding: 14px; }.portrait-anchor { left: 80%; height: 115%; top: 9%; }.reading-shade { background: linear-gradient(90deg,var(--bg) 10%,transparent 60%),linear-gradient(0deg,var(--bg),transparent 13%); }.manifesto { margin-top: 26px; }
+  .worlds-inner { padding: 112px 6.5vw 36px; }
+  .worlds-copy { grid-column: 1 / span 6; }
+  .worlds-visual { grid-column: 7 / span 6; }
+}
 @media (max-width: 700px) {
-  .hero { min-height: 540px; height: 100svh; }
   .background-lines { opacity: .16; }
   .background-line-secondary { display: none; }
   .header { padding: 22px 6%; gap: 14px; justify-content: space-between; }
   .brand { font-size: 16px; gap: 8px; letter-spacing: -.6px; }.whale-logo { width: 32px; height: auto; }
   .navigation { display: none; }
+  .scene-rail { display: none; }
   .theme-switch { padding: 3px; }.theme-switch button { padding: 7px 10px; min-width: 51px; font-size: 10px; gap: 5px; }.theme-switch svg { width: 11px; height: 11px; }.theme-indicator { left: 3px; top: 3px; bottom: 3px; width: calc(50% - 3px); }
   .portrait-anchor { height: 80%; top: 10%; left: 70%; }
   .orbits { width: 125%; left: 69%; top: 40%; }
   .hero-copy { left: 7%; top: auto; bottom: 105px; transform: none; width: 87%; }
+  .page[data-scene='worlds'] .scene-hero .hero-copy { transform: translateY(-18px); }
   .eyebrow { font-size: 8px; letter-spacing: 1.7px; margin-bottom: 17px; }
   h1 { font-size: clamp(61px, 15vw, 91px); letter-spacing: -.065em; }
   .small-rule { margin: 17px 0 12px; width: 23px; }
@@ -195,17 +482,57 @@ h1 .title-period { display: inline-block; color: var(--blue); margin-left: -.045
   .reading-shade { opacity: 1; background: linear-gradient(0deg,var(--bg) 9%,color-mix(in srgb,var(--bg) 96%,transparent) 26%,color-mix(in srgb,var(--bg) 76%,transparent) 37%,transparent 73%),linear-gradient(90deg,var(--bg),transparent 60%); }
   .footer { left: 7%; right: 7%; bottom: 22px; gap: 10px; align-items: center; }
   .footer-note { font-size: 7px; letter-spacing: .8px; max-width: 91px; line-height: 1.7; }.status-dot { flex-shrink: 0; }
+  .scroll-cue { font-size: 8px; padding: 6px; }
   .interaction-hint { display: none; }.particle-controls { top: 70px; right: 6%; gap: 2px; padding: 3px 5px; }.particle-controls button { height: 32px; }.disperse-button { min-width: 97px; font-size: 10px; }.replay-button,.pause-button { width: 29px; }.particle-controls svg { width: 14px; height: 14px; }
+
+  .worlds-inner { min-height: auto; padding: 88px 7vw 38px; }
+  .worlds-grid { display: flex; flex-direction: column; align-items: stretch; gap: 22px; }
+  .worlds-copy { max-width: none; display: contents; }
+  .worlds-eyebrow { order: 1; margin-bottom: 10px; }
+  .worlds-copy h2 { order: 2; font-size: clamp(52px, 12vw, 76px); }
+  .worlds-visual { order: 3; align-items: flex-start; width: 100%; }
+  .terrain-anchor { width: 86vw; margin: 0 auto; }
+  .terrain-caption { width: 86vw; text-align: right; margin: 12px auto 0; }
+  .worlds-blocks { order: 4; margin-top: 6px; max-width: none; }
+  .worlds-repo-link { min-height: 44px; display: inline-flex; align-items: center; padding-bottom: 0; }
+  .worlds-footer { margin-top: 28px; }
 }
 @media (max-width: 360px) { .theme-switch button span { display: none; }.theme-switch button { min-width: 29px; }.hero-actions { gap: 13px; }.footer-note { display: none; }.footer { justify-content: center; } }
 @media (max-width: 700px) and (max-height: 700px) { .hero-copy { bottom: 87px; } h1 { font-size: 56px; }.eyebrow { margin-bottom: 12px; }.description-translation { font-size: 9.5px; margin-top: 3px; }.intro { font-size: 10px; margin: 8px 0 14px; }.small-rule { margin: 12px 0 9px; }.description { font-size: 15px; }.portrait-anchor { top: 12%; height: 84%; left: 77%; } }
-@media (max-height: 740px) and (min-width: 701px) { .hero { min-height: 560px; }.hero-copy { transform: translateY(-43%); } h1 { font-size: clamp(68px,7vw,100px); }.eyebrow { margin-bottom: 19px; }.intro { margin: 10px 0 17px; }.manifesto { margin-top: 22px; }.small-rule { margin: 18px 0 12px; } }
-@media (min-width: 1600px) and (max-height: 800px) {
-  .eyebrow, .manifesto { font-size: 11px; }
-  .description { font-size: 24px; }
-  .intro { font-size: 15px; }
-  .hero-actions { margin-top: 18px; }
-  .button-primary, .button-text { font-size: 14px; }
-  .button-primary { padding: 15px 22px; }
+@media (max-height: 740px) and (min-width: 701px) {
+  .hero-copy { transform: translateY(-43%); }
+  .page[data-scene='worlds'] .scene-hero .hero-copy { transform: translateY(calc(-43% - 20px)); }
+  h1 { font-size: clamp(68px, 7vw, 100px); }
+  .eyebrow { margin-bottom: 19px; }
+  .intro { margin: 10px 0 17px; }
+  .manifesto { margin-top: 22px; }
+  .small-rule { margin: 18px 0 12px; }
+  .worlds-inner { padding-top: 92px; padding-bottom: 28px; }
+  .worlds-eyebrow { margin-bottom: 16px; }
+  .worlds-copy h2 { font-size: clamp(54px, min(6.2vw, 9.8svh), 84px); }
+  .worlds-blocks { margin-top: 26px; }
+  .worlds-rule { margin: 18px 0; }
+  .worlds-text { font-size: 14px; line-height: 1.55; }
+  .worlds-repo-link { margin-top: 12px; }
+  .terrain-anchor, .terrain-caption { width: min(100%, 46vw, calc(58svh * 1.365)); }
+  .terrain-caption { margin-top: 16px; }
+  .worlds-footer { margin-top: 22px; padding-top: 14px; }
 }
-@media (prefers-reduced-motion: reduce) { .button-primary:hover, .button-primary:hover svg { transform: none; } }
+@media (min-width: 1600px) and (max-height: 800px) {
+  .eyebrow, .manifesto, .worlds-eyebrow { font-size: 11px; }
+  .description { font-size: 24px; }
+  .intro, .worlds-text { font-size: 15px; }
+  .hero-actions { margin-top: 18px; }
+  .button-primary, .button-text, .worlds-repo-link { font-size: 14px; }
+  .button-primary { padding: 15px 22px; }
+  .worlds-inner { padding-top: 100px; padding-bottom: 30px; }
+  .worlds-copy h2 { font-size: clamp(72px, 5.2vw, 96px); }
+  .worlds-block-current h3 { font-size: 24px; }
+  .worlds-block-archive h3 { font-size: 20px; }
+  .worlds-blocks { margin-top: 26px; }
+  .worlds-rule { margin: 20px 0; }
+  .terrain-anchor, .terrain-caption { width: min(100%, 44vw, calc(58svh * 1.365)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .button-primary:hover, .button-primary:hover svg, .worlds-repo-link:hover i { transform: none; }
+}

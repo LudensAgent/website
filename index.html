@@ -8,12 +8,14 @@
     <title>Ludens Agent — Made to explore.</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="./assets/whale-girl.png" as="image" />
+    <link rel="preload" href="./assets/minecraft-terrain.png" as="image" />
+    <link rel="preload" href="./assets/minecraft-terrain-dark.png" as="image" />
     <style>
       :root { --bg: #f5f7fb; background: var(--bg); }
       :root[data-theme='dark'] { --bg: #060b14; }
-      .hero { opacity: 0; transition: opacity .18s ease; }
-      .hero[data-ready='true'] { opacity: 1; }
-      .portrait-fallback { opacity: 0; }
+      .page { opacity: 0; transition: opacity .18s ease; }
+      .page[data-ready='true'] { opacity: 1; }
+      .portrait-fallback, .terrain-fallback { opacity: 0; }
     </style>
     <script>
       const savedTheme = document.cookie.split('; ').find(value => value.startsWith('ludens-theme='))?.split('=')[1];
@@ -22,36 +24,46 @@
     </script>
   </head>
   <body>
-    <main class="hero" id="home">
-      <div class="atmosphere" aria-hidden="true"></div>
-      <svg class="background-lines" viewBox="0 0 1600 900" preserveAspectRatio="none" fill="none" aria-hidden="true" focusable="false">
-        <defs>
-          <linearGradient id="background-line-fade" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stop-color="currentColor" stop-opacity="0" />
-            <stop offset=".18" stop-color="currentColor" stop-opacity=".8" />
-            <stop offset=".5" stop-color="currentColor" stop-opacity=".55" />
-            <stop offset=".85" stop-color="currentColor" stop-opacity="0" />
-          </linearGradient>
-        </defs>
-        <g stroke="url(#background-line-fade)">
-          <path d="M-120 225C180 270 385 182 565 90S900-30 1190 85" />
-          <path class="background-line-secondary" d="M-120 246C190 291 395 203 575 111S910-9 1200 106" opacity=".45" />
-          <path d="M-120 800C140 705 365 760 565 830S920 960 1260 815" />
-        </g>
-        <path class="background-line-secondary" d="M62 179v32m-8-16h16M1518 662v32m-8-16h16" stroke="currentColor" opacity=".4" />
-      </svg>
-      <div class="orbits" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div><span class="orbit-star star-one"></span><span class="orbit-star star-two"></span></div>
-      <div class="portrait-anchor" aria-hidden="true"><img class="portrait-fallback" src="./assets/whale-girl.png" alt="" /></div>
-      <canvas id="particles" role="img" aria-label="A blue-haired whale girl made of colored particles. Move your pointer or touch to gently scatter them."></canvas>
-      <div class="reading-shade" aria-hidden="true"></div>
+    <div class="page" id="page" data-scene="hero">
+      <!-- Persistent full-viewport particle & orbital layer -->
+      <div class="stage-backdrop" aria-hidden="true">
+        <div class="atmosphere"></div>
+        <svg class="background-lines" viewBox="0 0 1600 900" preserveAspectRatio="none" fill="none" focusable="false">
+          <defs>
+            <linearGradient id="background-line-fade" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="currentColor" stop-opacity="0" />
+              <stop offset=".18" stop-color="currentColor" stop-opacity=".8" />
+              <stop offset=".5" stop-color="currentColor" stop-opacity=".55" />
+              <stop offset=".85" stop-color="currentColor" stop-opacity="0" />
+            </linearGradient>
+          </defs>
+          <g stroke="url(#background-line-fade)">
+            <path d="M-120 225C180 270 385 182 565 90S900-30 1190 85" />
+            <path class="background-line-secondary" d="M-120 246C190 291 395 203 575 111S910-9 1200 106" opacity=".45" />
+            <path d="M-120 800C140 705 365 760 565 830S920 960 1260 815" />
+          </g>
+          <path class="background-line-secondary" d="M62 179v32m-8-16h16M1518 662v32m-8-16h16" stroke="currentColor" opacity=".4" />
+        </svg>
+        <div class="orbits">
+          <div class="orbit orbit-one"></div>
+          <div class="orbit orbit-two"></div>
+          <div class="orbit orbit-three"></div>
+          <span class="orbit-star star-one"></span>
+          <span class="orbit-star star-two"></span>
+          <span class="terrain-cross cross-left"></span>
+          <span class="terrain-cross cross-right"></span>
+        </div>
+        <div class="portrait-anchor"><img class="portrait-fallback" src="./assets/whale-girl.png" alt="" /></div>
+        <canvas id="particles" role="img" aria-label="A blue-haired whale girl made of colored particles that transitions smoothly into an orthographic Minecraft terrain slice."></canvas>
+        <div class="reading-shade"></div>
+      </div>
 
       <header class="header">
-        <a class="brand" href="#home" aria-label="Ludens Agent home">
+        <a class="brand" href="#home" data-scene-target="hero" aria-label="Ludens Agent home">
           <img class="whale-logo" src="./logo.svg" alt="" width="57" height="40" />
           <span>Ludens Agent</span>
         </a>
         <nav class="navigation" aria-label="Main navigation">
-          <a href="https://github.com/Decision2016/Curio#readme" target="_blank" rel="noopener noreferrer">Documentation <span aria-hidden="true">↗</span></a>
           <a href="https://github.com/LudensAgent" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
         </nav>
         <div class="theme-switch" role="group" aria-label="Color theme">
@@ -67,35 +79,92 @@
         </div>
       </header>
 
-      <section class="hero-copy" aria-labelledby="hero-title">
-        <p class="eyebrow"><span></span> OPEN SOURCE · OPEN POSSIBILITIES</p>
-        <h1 id="hero-title">Ludens<br /><span>Agent</span><span class="title-period">.</span></h1>
-        <span class="small-rule" aria-hidden="true"></span>
-        <p class="description">A General Game<br class="mobile-break" /> Agent Framework</p>
-        <p class="description-translation" aria-hidden="true"><span id="translation-text"></span><span class="translation-cursor"></span></p>
-        <p class="intro">A little curiosity. A world of possibilities.<br />Let intelligence find its own way to play.</p>
-        <div class="hero-actions">
-          <a class="button-primary" href="https://github.com/Decision2016/Curio" target="_blank" rel="noopener noreferrer">Explore the project <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
-          <a class="button-text" href="https://github.com/Decision2016/Curio#readme" target="_blank" rel="noopener noreferrer">Read the docs <span aria-hidden="true">↗</span></a>
+      <!-- Minimal 2-scene indicator rail on the right edge -->
+      <nav class="scene-rail" aria-label="Page sections">
+        <button type="button" data-scene-target="hero" aria-label="Overview" aria-current="step"><span></span></button>
+        <button type="button" data-scene-target="worlds" aria-label="Compatible Worlds"><span></span></button>
+      </nav>
+
+      <!-- Scene 1: Original Hero -->
+      <main class="scene scene-hero" id="home" aria-hidden="false">
+        <section class="hero-copy" aria-labelledby="hero-title">
+          <p class="eyebrow"><span></span> OPEN SOURCE · OPEN POSSIBILITIES</p>
+          <h1 id="hero-title">Ludens<br /><span>Agent</span><span class="title-period">.</span></h1>
+          <span class="small-rule" aria-hidden="true"></span>
+          <p class="description">A General Game<br class="mobile-break" /> Agent Framework</p>
+          <p class="description-translation" aria-hidden="true"><span id="translation-text"></span><span class="translation-cursor"></span></p>
+          <p class="intro">A little curiosity. A world of possibilities.<br />Let intelligence find its own way to play.</p>
+          <div class="hero-actions">
+            <a class="button-primary" href="https://github.com/LudensAgent" target="_blank" rel="noopener noreferrer">Explore the project <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+          </div>
+          <p class="manifesto">PLAY <i>·</i> EXPLORE <i>·</i> CREATE <span>WITH AI</span></p>
+        </section>
+
+        <aside class="telemetry" aria-label="Visual animation status">
+          <span class="telemetry-line" aria-hidden="true"></span>
+          <p>Every pixel,<br />a possibility.</p>
+          <div class="telemetry-details"><span>ASSEMBLY</span><span id="assembly-progress">000%</span></div>
+          <div class="progress-track" aria-hidden="true"><div id="progress-fill"></div></div>
+          <span class="telemetry-caption" id="assembly-state">Gathering particles...</span>
+        </aside>
+
+        <footer class="footer">
+          <p class="footer-note"><span class="status-dot"></span> MADE TO EXPLORE<span class="footer-note-extra"> · NOT JUST FOLLOW.</span></p>
+          <button type="button" class="scroll-cue" data-scene-target="worlds" aria-label="Go to compatible worlds">
+            <span>COMPATIBLE WORLDS</span>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v11m-4.5-4.5L10 15l4.5-4.5"/></svg>
+          </button>
+          <p class="interaction-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="18" rx="5"/><path d="M12 6v4"/></svg><span>MOVE TO INTERACT</span></p>
+        </footer>
+      </main>
+
+      <!-- Scene 2: Compatible Worlds — Minecraft -->
+      <section class="scene scene-worlds" id="worlds" aria-labelledby="worlds-title" aria-hidden="true">
+        <div class="worlds-inner">
+          <div class="worlds-grid">
+            <div class="worlds-copy">
+              <p class="worlds-eyebrow"><span aria-hidden="true"></span>COMPATIBLE WORLDS</p>
+              <h2 id="worlds-title">Minecraft<span class="title-period">.</span></h2>
+
+              <div class="worlds-blocks">
+                <article class="worlds-block worlds-block-current">
+                  <p class="worlds-label">CURRENT ARCHITECTURE</p>
+                  <h3>Minecraft Adapter</h3>
+                  <p class="worlds-text">A dedicated L1 adapter connects the framework to Minecraft. The source is currently private.</p>
+                </article>
+
+                <hr class="worlds-rule" />
+
+                <article class="worlds-block worlds-block-archive">
+                  <p class="worlds-label">ARCHIVE</p>
+                  <h3>Curio Legacy</h3>
+                  <p class="worlds-text">An earlier implementation you can still run. Its feature set is limited.</p>
+                  <a class="worlds-repo-link" href="https://github.com/LudensAgent/curio-legacy" target="_blank" rel="noopener noreferrer">
+                    <span>Open legacy repository</span>
+                    <i aria-hidden="true">↗</i>
+                  </a>
+                </article>
+              </div>
+            </div>
+
+            <div class="worlds-visual">
+              <div class="terrain-anchor" id="terrain-anchor" aria-hidden="true">
+                <img class="terrain-fallback terrain-fallback-light" src="./assets/minecraft-terrain.png" alt="" />
+                <img class="terrain-fallback terrain-fallback-dark" src="./assets/minecraft-terrain-dark.png" alt="" />
+              </div>
+              <p class="terrain-caption">Minecraft terrain · Orthographic view</p>
+            </div>
+          </div>
+
+          <div class="worlds-footer">
+            <p><strong>Other worlds</strong><span>Each new game can connect through its own adapter.</span></p>
+          </div>
         </div>
-        <p class="manifesto">PLAY <i>·</i> EXPLORE <i>·</i> CREATE <span>WITH AI</span></p>
       </section>
 
-      <aside class="telemetry" aria-label="Visual animation status">
-        <span class="telemetry-line" aria-hidden="true"></span>
-        <p>Every pixel,<br />a possibility.</p>
-        <div class="telemetry-details"><span>ASSEMBLY</span><span id="assembly-progress">000%</span></div>
-        <div class="progress-track" aria-hidden="true"><div id="progress-fill"></div></div>
-        <span class="telemetry-caption" id="assembly-state">Gathering particles...</span>
-      </aside>
-
-      <footer class="footer">
-        <p class="footer-note"><span class="status-dot"></span> MADE TO EXPLORE<span class="footer-note-extra"> · NOT JUST FOLLOW.</span></p>
-        <p class="interaction-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="18" rx="5"/><path d="M12 6v4"/></svg><span>MOVE TO INTERACT</span></p>
-      </footer>
       <p class="sr-only" id="animation-announcement" role="status" aria-live="polite"></p>
-      <noscript><style>.hero,.portrait-fallback { opacity: 1; }.theme-switch,.particle-controls,.telemetry,.interaction-hint { display:none; }</style></noscript>
-    </main>
+      <noscript><style>.page,.portrait-fallback,.terrain-fallback { opacity: 1; }.theme-switch,.particle-controls,.telemetry,.interaction-hint,.scene-rail,.scroll-cue { display:none; }.scene-worlds { position: static; opacity: 1; visibility: visible; pointer-events: auto; }</style></noscript>
+    </div>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>
