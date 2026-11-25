@@ -54,7 +54,7 @@
           <span class="terrain-cross cross-right"></span>
         </div>
         <div class="portrait-anchor"><img class="portrait-fallback" src="./assets/whale-girl.png" alt="" /></div>
-        <canvas id="particles" role="img" aria-label="A blue-haired whale girl made of colored particles that transitions smoothly into an orthographic Minecraft terrain slice."></canvas>
+        <canvas id="particles" role="img" aria-label="A blue-haired whale girl made of colored particles that transitions smoothly into an orthographic Minecraft terrain slice and a Stardew Valley farmstead horizon."></canvas>
         <div class="reading-shade"></div>
       </div>
 
@@ -79,10 +79,11 @@
         </div>
       </header>
 
-      <!-- Minimal 2-scene indicator rail on the right edge -->
+      <!-- Minimal 3-scene indicator rail on the right edge -->
       <nav class="scene-rail" aria-label="Page sections">
         <button type="button" data-scene-target="hero" aria-label="Overview" aria-current="step"><span></span></button>
-        <button type="button" data-scene-target="worlds" aria-label="Compatible Worlds"><span></span></button>
+        <button type="button" data-scene-target="worlds" aria-label="Minecraft"><span></span></button>
+        <button type="button" data-scene-target="stardew" aria-label="Stardew Valley"><span></span></button>
       </nav>
 
       <!-- Scene 1: Original Hero -->
@@ -157,7 +158,53 @@
           </div>
 
           <div class="worlds-footer">
-            <p><strong>Other worlds</strong><span>Each new game can connect through its own adapter.</span></p>
+            <button type="button" class="world-nav-link" data-scene-target="stardew" aria-label="Next on the roadmap: Stardew Valley">
+              <strong>On the roadmap</strong>
+              <span>Stardew Valley <i aria-hidden="true">↓</i></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Scene 3: Planned Worlds — Stardew Valley -->
+      <section class="scene scene-worlds scene-stardew" id="stardew" aria-labelledby="stardew-title" aria-hidden="true">
+        <div class="worlds-inner">
+          <div class="worlds-grid">
+            <div class="worlds-copy stardew-copy">
+              <p class="worlds-eyebrow"><span aria-hidden="true"></span>PLANNED WORLDS</p>
+              <h2 id="stardew-title">Stardew<br />Valley<span class="title-period">.</span></h2>
+
+              <div class="worlds-blocks">
+                <article class="worlds-block worlds-block-current">
+                  <p class="worlds-label">INTEGRATION</p>
+                  <h3>On the roadmap</h3>
+                  <p class="worlds-text">Adapter development has yet to begin.</p>
+                </article>
+
+                <hr class="worlds-rule" />
+
+                <article class="worlds-block worlds-block-archive">
+                  <p class="worlds-label">FIELD NOTES</p>
+                  <h3>The growing season</h3>
+                  <p class="worlds-text">Spring parsnips and fall pumpkins can share the same patch of ground.</p>
+                </article>
+              </div>
+            </div>
+
+            <div class="worlds-visual">
+              <div class="terrain-anchor stardew-anchor" id="stardew-anchor" aria-hidden="true">
+                <img class="terrain-fallback terrain-fallback-light stardew-fallback-light" src="./assets/stardew-valley.png" alt="" />
+                <img class="terrain-fallback terrain-fallback-dark stardew-fallback-dark" src="./assets/stardew-valley-dark.png" alt="" />
+              </div>
+              <p class="terrain-caption stardew-caption">Stardew Valley · Horizon study</p>
+            </div>
+          </div>
+
+          <div class="worlds-footer">
+            <button type="button" class="world-nav-link" data-scene-target="worlds" aria-label="Previous world: Minecraft">
+              <strong>Previous world</strong>
+              <span>Minecraft <i aria-hidden="true">↑</i></span>
+            </button>
           </div>
         </div>
       </section>

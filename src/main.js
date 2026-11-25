@@ -5,7 +5,9 @@ const root = document.documentElement;
 const page = document.querySelector('#page');
 const heroScene = document.querySelector('#home');
 const worldsScene = document.querySelector('#worlds');
+const stardewScene = document.querySelector('#stardew');
 const terrainAnchor = document.querySelector('#terrain-anchor');
+const stardewAnchor = document.querySelector('#stardew-anchor');
 const sceneTargets = [...document.querySelectorAll('[data-scene-target]')];
 const railButtons = [...document.querySelectorAll('.scene-rail button')];
 const themeButtons = [...document.querySelectorAll('[data-theme-option]')];
@@ -17,8 +19,10 @@ const pause = document.querySelector('#pause');
 const announcement = document.querySelector('#animation-announcement');
 const caption = document.querySelector('#assembly-state');
 const portraitImage = document.querySelector('.portrait-fallback');
-const terrainLightImage = document.querySelector('.terrain-fallback-light');
-const terrainDarkImage = document.querySelector('.terrain-fallback-dark');
+const terrainLightImage = document.querySelector('#terrain-anchor .terrain-fallback-light');
+const terrainDarkImage = document.querySelector('#terrain-anchor .terrain-fallback-dark');
+const stardewLightImage = document.querySelector('#stardew-anchor .stardew-fallback-light');
+const stardewDarkImage = document.querySelector('#stardew-anchor .stardew-fallback-dark');
 const toggleLabel = document.querySelector('#toggle-label');
 const pauseIcon = document.querySelector('#pause-icon');
 const assemblyProgress = document.querySelector('#assembly-progress');
@@ -74,35 +78,55 @@ let nextCharacterAt = 0;
 let portrait;
 let previousControls = '';
 let previousProgress = -1;
-let currentScene = window.location.hash === '#worlds' ? 'worlds' : 'hero';
+const SCENES = ['hero', 'worlds', 'stardew'];
+const SCENE_ELEMENTS = { hero: heroScene, worlds: worldsScene, stardew: stardewScene };
+const SCENE_HASHES = { hero: '#home', worlds: '#worlds', stardew: '#stardew' };
+const SCENE_ANNOUNCEMENTS = {
+  hero: 'Returning to Ludens Agent overview.',
+  worlds: 'Transitioning to Compatible Worlds: Minecraft.',
+  stardew: 'Transitioning to Planned Worlds: Stardew Valley.',
+};
+
+function sceneFromHash(hash) {
+  if (hash === '#stardew') return 'stardew';
+  if (hash === '#worlds') return 'worlds';
+  return 'hero';
+}
+
+let currentScene = sceneFromHash(window.location.hash);
 let wheelLockUntil = 0;
 let touchStartY = 0;
 let touchStartScrollTop = 0;
 
 function setScene(nextScene, { updateHash = true } = {}) {
-  if (nextScene !== 'hero' && nextScene !== 'worlds') return;
+  if (!SCENES.includes(nextScene)) return;
   const changed = currentScene !== nextScene;
   currentScene = nextScene;
   page.dataset.scene = currentScene;
-  heroScene.setAttribute('aria-hidden', String(currentScene !== 'hero'));
-  worldsScene.setAttribute('aria-hidden', String(currentScene !== 'worlds'));
+  for (const name of SCENES) {
+    SCENE_ELEMENTS[name]?.setAttribute('aria-hidden', String(currentScene !== name));
+  }
   railButtons.forEach(btn => {
     const active = btn.dataset.sceneTarget === currentScene;
     if (active) btn.setAttribute('aria-current', 'step');
     else btn.removeAttribute('aria-current');
   });
-  if (currentScene === 'worlds') worldsScene.scrollTop = 0;
+  if (currentScene !== 'hero') SCENE_ELEMENTS[currentScene].scrollTop = 0;
   portrait?.setScene(currentScene);
   if (changed) {
     wheelLockUntil = performance.now() + 1850;
-    announcement.textContent = currentScene === 'worlds'
-      ? 'Transitioning to Compatible Worlds: Minecraft.'
-      : 'Returning to Ludens Agent overview.';
+    announcement.textContent = SCENE_ANNOUNCEMENTS[currentScene];
     if (updateHash) {
-      const targetHash = currentScene === 'worlds' ? '#worlds' : '#home';
+      const targetHash = SCENE_HASHES[currentScene];
       if (window.location.hash !== targetHash) history.replaceState(null, '', targetHash);
     }
   }
+}
+
+function stepScene(delta) {
+  const idx = SCENES.indexOf(currentScene);
+  const next = SCENES[idx + delta];
+  if (next) setScene(next);
 }
 
 sceneTargets.forEach(el => el.addEventListener('click', event => {
@@ -111,28 +135,30 @@ sceneTargets.forEach(el => el.addEventListener('click', event => {
 }));
 
 window.addEventListener('hashchange', () => {
-  setScene(window.location.hash === '#worlds' ? 'worlds' : 'hero', { updateHash: false });
+  setScene(sceneFromHash(window.location.hash), { updateHash: false });
 });
 
-// Discrete full-screen wheel navigation: one gesture cleanly transitions between Hero and Worlds.
+// Discrete full-screen wheel navigation across Overview -> Minecraft -> Stardew Valley.
 window.addEventListener('wheel', event => {
   if (Math.abs(event.deltaY) < 18 || Math.abs(event.deltaY) < Math.abs(event.deltaX)) return;
   const now = performance.now();
-  // On small screens where Worlds scene may scroll internally, let inner scroll finish first.
-  if (currentScene === 'worlds' && worldsScene.scrollHeight > worldsScene.clientHeight + 2) {
-    if (event.deltaY > 0) return;
-    if (worldsScene.scrollTop > 4) return;
+  const activeEl = SCENE_ELEMENTS[currentScene];
+  // On small screens where a world scene scrolls internally, let inner scroll finish first.
+  if (currentScene !== 'hero' && activeEl.scrollHeight > activeEl.clientHeight + 2) {
+    if (event.deltaY > 0 && activeEl.scrollTop + activeEl.clientHeight < activeEl.scrollHeight - 4) return;
+    if (event.deltaY < 0 && activeEl.scrollTop > 4) return;
   }
   if (now < wheelLockUntil) {
     event.preventDefault();
     return;
   }
-  if (event.deltaY > 0 && currentScene === 'hero') {
+  const idx = SCENES.indexOf(currentScene);
+  if (event.deltaY > 0 && idx < SCENES.length - 1) {
     event.preventDefault();
-    setScene('worlds');
-  } else if (event.deltaY < 0 && currentScene === 'worlds') {
+    stepScene(1);
+  } else if (event.deltaY < 0 && idx > 0) {
     event.preventDefault();
-    setScene('hero');
+    stepScene(-1);
   }
 }, { passive: false });
 
@@ -140,10 +166,14 @@ window.addEventListener('wheel', event => {
 window.addEventListener('keydown', event => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.target?.closest?.('input, textarea, select')) return;
-  if ((event.key === 'ArrowDown' || event.key === 'PageDown') && currentScene === 'hero') {
+  const idx = SCENES.indexOf(currentScene);
+  if ((event.key === 'ArrowDown' || event.key === 'PageDown') && idx < SCENES.length - 1) {
     event.preventDefault();
-    setScene('worlds');
-  } else if ((event.key === 'ArrowUp' || event.key === 'PageUp' || event.key === 'Escape') && currentScene === 'worlds') {
+    stepScene(1);
+  } else if ((event.key === 'ArrowUp' || event.key === 'PageUp') && idx > 0) {
+    event.preventDefault();
+    stepScene(-1);
+  } else if (event.key === 'Escape' && currentScene !== 'hero') {
     event.preventDefault();
     setScene('hero');
   }
@@ -153,16 +183,19 @@ window.addEventListener('keydown', event => {
 window.addEventListener('touchstart', event => {
   if (event.touches.length !== 1) return;
   touchStartY = event.touches[0].clientY;
-  touchStartScrollTop = worldsScene.scrollTop;
+  touchStartScrollTop = SCENE_ELEMENTS[currentScene]?.scrollTop || 0;
 }, { passive: true });
 window.addEventListener('touchend', event => {
   if (!event.changedTouches.length) return;
   const dy = touchStartY - event.changedTouches[0].clientY;
   if (Math.abs(dy) < 46 || performance.now() < wheelLockUntil) return;
-  if (dy > 0 && currentScene === 'hero') {
-    setScene('worlds');
-  } else if (dy < 0 && currentScene === 'worlds' && touchStartScrollTop <= 4 && worldsScene.scrollTop <= 4) {
-    setScene('hero');
+  const idx = SCENES.indexOf(currentScene);
+  const activeEl = SCENE_ELEMENTS[currentScene];
+  if (dy > 0 && idx < SCENES.length - 1) {
+    const atBottom = currentScene === 'hero' || activeEl.scrollTop + activeEl.clientHeight >= activeEl.scrollHeight - 6;
+    if (atBottom) stepScene(1);
+  } else if (dy < 0 && idx > 0) {
+    if (touchStartScrollTop <= 4 && (activeEl?.scrollTop || 0) <= 4) stepScene(-1);
   }
 }, { passive: true });
 
@@ -297,8 +330,11 @@ async function startHero() {
     image: portraitImage,
     terrainLightImage,
     terrainDarkImage,
+    stardewLightImage,
+    stardewDarkImage,
     anchor: document.querySelector('.portrait-anchor'),
     terrainAnchor,
+    stardewAnchor,
     reducedMotion: motionPreference.matches,
     theme: root.dataset.theme,
     initialScene: currentScene,
@@ -313,7 +349,7 @@ async function startHero() {
 startHero().then(controller => {
   portrait = controller;
   portrait.setTheme(root.dataset.theme);
-  if (currentScene === 'worlds') portrait.setScene('worlds');
+  if (currentScene !== 'hero') portrait.setScene(currentScene);
   [toggle, replay, pause].forEach(button => { button.disabled = false; });
   toggle.addEventListener('click', () => {
     const assembled = portrait.toggle();

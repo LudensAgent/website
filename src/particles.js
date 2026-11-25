@@ -61,30 +61,31 @@ function bucketOrder2D(count, xs, ys, stride) {
 }
 
 /**
- * Asynchronously samples the unified terrain silhouette from BOTH light and dark terrain PNGs
- * at identical (u, v) coordinates, yielding between small slices so Hero animation never janks.
+ * Asynchronously samples a unified dual-polarity artwork from BOTH light and dark PNGs
+ * at identical (u, v) coordinates, yielding between small slices so animation never janks.
  * Writes directly into the pre-allocated GPU attribute buffers.
  */
-async function sampleUnifiedTerrainAsync(
-  terrainLightImage,
-  terrainDarkImage,
+async function sampleUnifiedArtworkAsync(
+  lightImage,
+  darkImage,
   count,
   portraitOrder,
   targetOut,
   lightRgbaOut,
   darkRgbaOut,
   isDisposed,
+  { tintLight = false } = {},
 ) {
-  await Promise.all([terrainLightImage.decode(), terrainDarkImage.decode()]);
+  await Promise.all([lightImage.decode(), darkImage.decode()]);
   if (isDisposed()) return null;
 
-  const tw = Math.min(820, terrainLightImage.naturalWidth || 820);
-  const th = Math.round(tw * (terrainLightImage.naturalHeight / Math.max(1, terrainLightImage.naturalWidth)));
+  const tw = Math.min(820, lightImage.naturalWidth || 820);
+  const th = Math.round(tw * (lightImage.naturalHeight / Math.max(1, lightImage.naturalWidth)));
 
   const canvasL = document.createElement('canvas');
   canvasL.width = tw; canvasL.height = th;
   const ctxL = canvasL.getContext('2d', { willReadFrequently: true });
-  ctxL.drawImage(terrainLightImage, 0, 0, tw, th);
+  ctxL.drawImage(lightImage, 0, 0, tw, th);
   const dataL = ctxL.getImageData(0, 0, tw, th).data;
   await yieldMainThread();
   if (isDisposed()) return null;
@@ -92,7 +93,7 @@ async function sampleUnifiedTerrainAsync(
   const canvasD = document.createElement('canvas');
   canvasD.width = tw; canvasD.height = th;
   const ctxD = canvasD.getContext('2d', { willReadFrequently: true });
-  ctxD.drawImage(terrainDarkImage, 0, 0, tw, th);
+  ctxD.drawImage(darkImage, 0, 0, tw, th);
   const dataD = ctxD.getImageData(0, 0, tw, th).data;
   await yieldMainThread();
   if (isDisposed()) return null;
@@ -156,34 +157,52 @@ async function sampleUnifiedTerrainAsync(
     rawU[k] = u;
     rawV[k] = v;
 
-    // Light Tint RGBA at exact pixel (px, py)
     const aL = dataL[off + 3];
+    const aD = dataD[off + 3];
+    const k4 = k * 4;
+
     if (aL > 0) {
-      const lum = (0.299 * dataL[off] + 0.587 * dataL[off + 1] + 0.114 * dataL[off + 2]) / 255;
-      const ink = clamp01(1 - lum);
-      const crustLine = .79 - Math.abs(u - .50) * .63;
-      const belowCrust = smooth(crustLine - .025, crustLine + .04, v);
-      const deepRock = smooth(crustLine + .065, crustLine + .15, v);
-      const treeZone = 1 - smooth(.24, .39, v);
-      const mr = mix(.42, .22, ink), mg = mix(.69, .48, ink), mb = mix(.72, .58, ink);
-      const tr = mix(.24, .14, ink), tg = mix(.58, .38, ink), tb = mix(.58, .44, ink);
-      const topR = mix(mr, tr, treeZone * .75), topG = mix(mg, tg, treeZone * .75), topB = mix(mb, tb, treeZone * .75);
-      const lr = mix(.38, .24, ink), lg = mix(.44, .31, ink), lb = mix(.56, .46, ink);
-      const br = mix(.20, .09, ink), bg = mix(.38, .22, ink), bb = mix(.72, .52, ink);
-      rawLightRgba[k * 4] = Math.round(clamp01(mix(mix(topR, lr, belowCrust), br, deepRock)) * 255);
-      rawLightRgba[k * 4 + 1] = Math.round(clamp01(mix(mix(topG, lg, belowCrust), bg, deepRock)) * 255);
-      rawLightRgba[k * 4 + 2] = Math.round(clamp01(mix(mix(topB, lb, belowCrust), bb, deepRock)) * 255);
-      rawLightRgba[k * 4 + 3] = aL;
+      if (tintLight) {
+        const lum = (0.299 * dataL[off] + 0.587 * dataL[off + 1] + 0.114 * dataL[off + 2]) / 255;
+        const ink = clamp01(1 - lum);
+        const crustLine = .79 - Math.abs(u - .50) * .63;
+        const belowCrust = smooth(crustLine - .025, crustLine + .04, v);
+        const deepRock = smooth(crustLine + .065, crustLine + .15, v);
+        const treeZone = 1 - smooth(.24, .39, v);
+        const mr = mix(.42, .22, ink), mg = mix(.69, .48, ink), mb = mix(.72, .58, ink);
+        const tr = mix(.24, .14, ink), tg = mix(.58, .38, ink), tb = mix(.58, .44, ink);
+        const topR = mix(mr, tr, treeZone * .75), topG = mix(mg, tg, treeZone * .75), topB = mix(mb, tb, treeZone * .75);
+        const lr = mix(.38, .24, ink), lg = mix(.44, .31, ink), lb = mix(.56, .46, ink);
+        const br = mix(.20, .09, ink), bg = mix(.38, .22, ink), bb = mix(.72, .52, ink);
+        rawLightRgba[k4] = Math.round(clamp01(mix(mix(topR, lr, belowCrust), br, deepRock)) * 255);
+        rawLightRgba[k4 + 1] = Math.round(clamp01(mix(mix(topG, lg, belowCrust), bg, deepRock)) * 255);
+        rawLightRgba[k4 + 2] = Math.round(clamp01(mix(mix(topB, lb, belowCrust), bb, deepRock)) * 255);
+      } else {
+        rawLightRgba[k4] = dataL[off];
+        rawLightRgba[k4 + 1] = dataL[off + 1];
+        rawLightRgba[k4 + 2] = dataL[off + 2];
+      }
+      rawLightRgba[k4 + 3] = aL;
     } else {
-      // Invisible in Light mode (lit complement dot only shown in Dark mode)
-      rawLightRgba[k * 4] = 165; rawLightRgba[k * 4 + 1] = 195; rawLightRgba[k * 4 + 2] = 205; rawLightRgba[k * 4 + 3] = 0;
+      // Invisible in Light mode: seed RGB from Dark polarity to avoid black-fringe crossfade.
+      rawLightRgba[k4] = aD > 0 ? dataD[off] : 165;
+      rawLightRgba[k4 + 1] = aD > 0 ? dataD[off + 1] : 195;
+      rawLightRgba[k4 + 2] = aD > 0 ? dataD[off + 2] : 205;
+      rawLightRgba[k4 + 3] = 0;
     }
 
-    // Dark Tint RGBA at exact same pixel (px, py)
-    rawDarkRgba[k * 4] = dataD[off];
-    rawDarkRgba[k * 4 + 1] = dataD[off + 1];
-    rawDarkRgba[k * 4 + 2] = dataD[off + 2];
-    rawDarkRgba[k * 4 + 3] = dataD[off + 3];
+    if (aD > 0) {
+      rawDarkRgba[k4] = dataD[off];
+      rawDarkRgba[k4 + 1] = dataD[off + 1];
+      rawDarkRgba[k4 + 2] = dataD[off + 2];
+      rawDarkRgba[k4 + 3] = aD;
+    } else {
+      // Invisible in Dark mode: seed RGB from Light polarity to keep Light <-> Dark transitions fringe-free.
+      rawDarkRgba[k4] = rawLightRgba[k4];
+      rawDarkRgba[k4 + 1] = rawLightRgba[k4 + 1];
+      rawDarkRgba[k4 + 2] = rawLightRgba[k4 + 2];
+      rawDarkRgba[k4 + 3] = 0;
+    }
 
     if ((k & 8191) === 8191 && performance.now() - sliceStarted > 4.5) {
       await yieldMainThread();
@@ -196,7 +215,7 @@ async function sampleUnifiedTerrainAsync(
   await yieldMainThread();
   if (isDisposed()) return null;
 
-  const terrainCells = new Uint16Array(count);
+  const cells = new Uint16Array(count);
   sliceStarted = performance.now();
   for (let rank = 0; rank < count; rank++) {
     const pi = portraitOrder[rank];
@@ -207,7 +226,7 @@ async function sampleUnifiedTerrainAsync(
     targetOut[pi * 2 + 1] = v;
     const tcx = Math.max(0, Math.min(GRID_SIZE - 1, Math.floor(u * GRID_SIZE)));
     const tcy = Math.max(0, Math.min(GRID_SIZE - 1, Math.floor(v * GRID_SIZE)));
-    terrainCells[pi] = (tcy << 5) | tcx;
+    cells[pi] = (tcy << 5) | tcx;
     const p4 = pi * 4;
     const t4 = ti * 4;
     lightRgbaOut[p4] = rawLightRgba[t4];
@@ -225,11 +244,25 @@ async function sampleUnifiedTerrainAsync(
       sliceStarted = performance.now();
     }
   }
-  return { terrainCells, aspect: spanX / spanY };
+  return { cells, aspect: spanX / spanY };
 }
 
-/** GPU entrance, C2 curl-flow starfield morph into dual-polarity Tint terrain, and fluid spring interaction. */
-export async function createParticlePortrait({ canvas, image, terrainLightImage, terrainDarkImage, anchor, terrainAnchor, reducedMotion, theme, initialScene = 'hero', onUpdate }) {
+/** GPU entrance, 3-scene C2 curl-flow starfield morph, dual-polarity theme crossfade, and fluid spring interaction. */
+export async function createParticlePortrait({
+  canvas,
+  image,
+  terrainLightImage,
+  terrainDarkImage,
+  stardewLightImage,
+  stardewDarkImage,
+  anchor,
+  terrainAnchor,
+  stardewAnchor,
+  reducedMotion,
+  theme,
+  initialScene = 'hero',
+  onUpdate,
+}) {
   await image.decode();
   const compact = matchMedia('(max-width: 700px)').matches;
   const sample = document.createElement('canvas');
@@ -333,13 +366,21 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
   const scatteredGrid = buildSpatialGrid(scatteredCells, count);
   const portraitOrder = bucketOrder2D(count, formedPositions, null, 2);
 
-  // Pre-allocate terrain GPU buffers so the WebGL shader compiles once and Hero starts immediately.
+  // Pre-allocate Scene 2 (Minecraft) & Scene 3 (Stardew Valley) GPU buffers so shader compiles once.
   const terrainPositions = new Float32Array(count * 2);
   const terrainLightRgba = new Uint8Array(count * 4);
   const terrainDarkRgba = new Uint8Array(count * 4);
   let terrainGrid = null;
   let terrainAspect = 1.365;
   let terrainReady = false;
+
+  const stardewPositions = new Float32Array(count * 2);
+  const stardewLightRgba = new Uint8Array(count * 4);
+  const stardewDarkRgba = new Uint8Array(count * 4);
+  let stardewGrid = null;
+  let stardewAspect = 1.563;
+  let stardewReady = false;
+
   let pendingScene = null;
 
   const context = canvas.getContext('webgl2', {
@@ -367,6 +408,12 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
   geometry.setAttribute('worldTarget', worldTargetAttr);
   geometry.setAttribute('worldLightRgba', worldLightAttr);
   geometry.setAttribute('worldDarkRgba', worldDarkAttr);
+  const stardewTargetAttr = new BufferAttribute(stardewPositions, 2);
+  const stardewLightAttr = new BufferAttribute(stardewLightRgba, 4, true);
+  const stardewDarkAttr = new BufferAttribute(stardewDarkRgba, 4, true);
+  geometry.setAttribute('stardewTarget', stardewTargetAttr);
+  geometry.setAttribute('stardewLightRgba', stardewLightAttr);
+  geometry.setAttribute('stardewDarkRgba', stardewDarkAttr);
 
   const offsets = new Float32Array(count * 2);
   const velocities = new Float32Array(count * 2);
@@ -391,17 +438,21 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
     uniforms: {
       pointSize: { value: 2 },
       terrainPointSize: { value: 2 },
+      stardewPointSize: { value: 2 },
       assembly: { value: 0 },
       dark: { value: initialDark },
       uBlue: { value: portraitBlue },
       time: { value: 0 },
       intro: { value: 0 },
       spread: { value: 0 },
-      worldMix: { value: 0 },
+      sceneFrom: { value: 0 },
+      sceneTo: { value: 0 },
+      sceneMix: { value: 0 },
       entryMode: { value: entryMode },
       viewport: { value: new Vector2(1, 1) },
       figure: { value: new Vector4() },
       terrainBox: { value: new Vector4() },
+      stardewBox: { value: new Vector4() },
       motion: { value: reducedMotion ? .25 : 1 },
     },
     vertexShader: `
@@ -411,15 +462,29 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
       attribute vec2 worldTarget;
       attribute vec4 worldLightRgba;
       attribute vec4 worldDarkRgba;
+      attribute vec2 stardewTarget;
+      attribute vec4 stardewLightRgba;
+      attribute vec4 stardewDarkRgba;
       attribute vec2 interactionOffset;
-      uniform float pointSize, terrainPointSize, assembly, dark, time, intro, spread, worldMix, entryMode, motion;
+      uniform float pointSize, terrainPointSize, stardewPointSize, assembly, dark, time, intro, spread, sceneFrom, sceneTo, sceneMix, entryMode, motion;
       uniform vec3 uBlue;
       uniform vec2 viewport;
       uniform vec4 figure;
       uniform vec4 terrainBox;
+      uniform vec4 stardewBox;
       varying vec3 vColor;
       varying float vAlpha;
       varying float vInnerSq;
+
+      struct SceneSample {
+        vec2 pos;
+        vec3 color;
+        float alpha;
+        float ptSize;
+        float inner;
+        float waveCoord;
+        float assemblyMul;
+      };
 
       // Divergence-free 2D curl velocity derived analytically from a smooth streamfunction.
       vec2 flowField(vec2 uv, float t) {
@@ -431,67 +496,161 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
         return vec2(dpsiDy, -dpsiDx);
       }
 
+      SceneSample evalScene(float id, float settleAmt, float seed, float haze, float hazeSeed) {
+        SceneSample res;
+        if (id < .5) {
+          vec2 target = figure.xy + vec2(position.x * figure.z, -position.y * figure.w);
+          if (hazeSeed > 0.0001 && settleAmt > 0.001) {
+            target += vec2(sin(time * .4 + seed * 40.) * 3., cos(time * .3 + seed * 30.) * 2.) * hazeSeed * motion * settleAmt;
+          }
+          vec2 p = target;
+          if (intro < 1.) {
+            float delay = entryMode > 1.5 ? position.y * .24 + seed * .06 : seed * .16;
+            float t = clamp((intro - delay) / (1. - delay), 0., 1.);
+            float invT = 1. - t;
+            float invT2 = invT * invT;
+            float ease = 1. - invT2 * invT2;
+            float arc = sin(t * 3.14159265) * invT * 1.35;
+            if (entryMode < .5) {
+              vec2 origin = (randoms.xy - .5) * viewport * 1.5;
+              if (position.z < .5) origin.x = -viewport.x * .65;
+              else if (position.z < 1.5) origin.x = viewport.x * .65;
+              else if (position.z < 2.5) origin.y = -viewport.y * .65;
+              else origin.y = viewport.y * .65;
+              p = mix(origin, target, ease) + vec2(arc * (seed - .5) * 130., 0.);
+            } else if (entryMode < 1.5) {
+              float angle = randoms.x * 6.2831853 + t * 5.5;
+              float radius = max(viewport.x, viewport.y) * (.55 + randoms.y * .3);
+              vec2 center = figure.xy + vec2(figure.z * .5, -figure.w * .42);
+              vec2 orbit = center + vec2(cos(angle), sin(angle) * .7) * radius;
+              p = mix(orbit, target, ease);
+            } else {
+              vec2 origin = viewport * vec2(.6 + randoms.x * .55, .55 + randoms.y * .45);
+              p = mix(origin, target, ease);
+              p += vec2(-arc * viewport.x * .18, sin(t * 6.2831853 + seed * 3.) * arc * 65.);
+            }
+          }
+          if (spread > 0.) {
+            vec2 scattered = (randoms.xy - .5) * viewport * 1.08;
+            scattered += vec2(sin(time * .45 + seed * 40.), cos(time * .35 + seed * 30.)) * 6.;
+            p = mix(p, scattered, spread * settleAmt);
+          }
+          float vHaze = haze * assembly * settleAmt;
+          res.pos = p;
+          res.color = mix(rgba.rgb, vec3(.35, .61, .95), vHaze * .25);
+          res.alpha = rgba.a * (1. - .25 * vHaze);
+          res.ptSize = pointSize * mix(1., .4 + seed * .46, vHaze);
+          res.inner = mix(.43, .22, vHaze);
+          res.waveCoord = clamp(position.x * .62 + (1. - position.y) * .38, 0., 1.);
+          res.assemblyMul = assembly;
+          return res;
+        }
+        if (id < 1.5) {
+          vec4 terrainRgba = mix(worldLightRgba, worldDarkRgba, dark);
+          vec2 tPos = terrainBox.xy + vec2(worldTarget.x * terrainBox.z, -worldTarget.y * terrainBox.w);
+          float canopyMask = 1. - smoothstep(.26, .42, worldTarget.y);
+          if (canopyMask > 0.001 && terrainRgba.a > .35 && settleAmt > 0.001) {
+            float scale = terrainBox.z / 700.;
+            float gust = sin(time * 1.25 + worldTarget.x * 4.5) * .72 + sin(time * 2.1 + worldTarget.x * 9. + seed * 1.4) * .28;
+            float sway = canopyMask * settleAmt * motion * scale;
+            tPos += vec2(gust * 2.2, cos(time * 1.05 + worldTarget.x * 5. + seed * 1.2) * .75) * sway;
+          }
+          res.pos = tPos;
+          res.color = terrainRgba.rgb;
+          res.alpha = terrainRgba.a;
+          res.ptSize = terrainPointSize * mix(.82, 1.08, terrainRgba.a);
+          res.inner = .38;
+          res.waveCoord = clamp(worldTarget.y * .65 + worldTarget.x * .35, 0., 1.);
+          res.assemblyMul = 1.;
+          return res;
+        }
+        // Scene 2: Stardew Valley horizon study (coherent rising chimney smoke, tree breeze, & slow cloud drift).
+        vec4 stardewRgba = mix(stardewLightRgba, stardewDarkRgba, dark);
+        vec2 sPos = stardewBox.xy + vec2(stardewTarget.x * stardewBox.z, -stardewTarget.y * stardewBox.w);
+        if (stardewRgba.a > .08 && settleAmt > 0.001) {
+          float scale = stardewBox.z / 700.;
+          float breezeAmp = settleAmt * motion * scale;
+          // 1. Chimney smoke plume (u: 0.36..0.49, v: 0.0..0.23): anchored at chimney rim, curls visibly upward.
+          float smokeX = smoothstep(.35, .385, stardewTarget.x) * (1. - smoothstep(.46, .495, stardewTarget.x));
+          float smokeRise = 1. - smoothstep(.02, .225, stardewTarget.y);
+          float smokeMask = smokeX * smokeRise;
+          if (smokeMask > 0.001) {
+            float plumePhase = time * 1.9 - stardewTarget.y * 28.;
+            float curlX = sin(plumePhase) * 6.5 + sin(plumePhase * 1.7 + seed * 1.6) * 2.2;
+            float liftY = (sin(plumePhase * .85 + 1.1) * 1.8 + cos(time * 1.2 + seed * 2.2) * 1.1);
+            sPos += vec2(curlX + smokeRise * 2.8, liftY) * smokeMask * breezeAmp;
+          } else {
+            // 2. Right oak crown (u: 0.76..1.0, v: 0.20..0.54) & left pine tops (u: 0.0..0.15, v: 0.12..0.52):
+            //    spatially coherent valley breeze anchored toward trunks, with delicate per-leaf rustle.
+            float oakMask = smoothstep(.75, .81, stardewTarget.x) * smoothstep(.18, .25, stardewTarget.y) * (1. - smoothstep(.44, .56, stardewTarget.y));
+            float pineMask = (1. - smoothstep(.11, .165, stardewTarget.x)) * smoothstep(.10, .18, stardewTarget.y) * (1. - smoothstep(.42, .54, stardewTarget.y));
+            float foliageMask = max(oakMask, pineMask);
+            if (foliageMask > 0.001) {
+              float gust = sin(time * 1.35 + stardewTarget.x * 3.8 + stardewTarget.y * 2.2) * .72
+                + sin(time * 2.45 + stardewTarget.x * 8.5 + seed * 1.5) * .28;
+              float bob = cos(time * 1.15 + stardewTarget.x * 5. + seed * 1.3);
+              sPos += vec2(gust * 3.8, bob * 1.25) * foliageMask * breezeAmp;
+            } else {
+              // 3. Distant drifting clouds & subtle gliding birds in upper sky (v < 0.17).
+              float leftCloud = smoothstep(.16, .20, stardewTarget.x) * (1. - smoothstep(.29, .33, stardewTarget.x)) * (1. - smoothstep(.09, .14, stardewTarget.y));
+              float rightCloud = smoothstep(.74, .78, stardewTarget.x) * (1. - smoothstep(.89, .93, stardewTarget.x)) * (1. - smoothstep(.12, .16, stardewTarget.y));
+              float cloudMask = max(leftCloud, rightCloud);
+              float birdMask = smoothstep(.61, .64, stardewTarget.x) * (1. - smoothstep(.73, .76, stardewTarget.x))
+                * smoothstep(.07, .10, stardewTarget.y) * (1. - smoothstep(.16, .19, stardewTarget.y));
+              if (cloudMask > 0.001) {
+                sPos.x += sin(time * .42 + stardewTarget.x * 2.) * 4.2 * cloudMask * breezeAmp;
+              } else if (birdMask > 0.001) {
+                sPos += vec2(sin(time * .85 + stardewTarget.x * 6.) * 2.4, sin(time * 3.6 + stardewTarget.x * 24.) * 1.5) * birdMask * breezeAmp;
+              }
+            }
+          }
+        }
+        res.pos = sPos;
+        res.color = stardewRgba.rgb;
+        res.alpha = stardewRgba.a;
+        res.ptSize = stardewPointSize * mix(.82, 1.08, stardewRgba.a);
+        res.inner = .38;
+        res.waveCoord = clamp(stardewTarget.x * .62 + stardewTarget.y * .38, 0., 1.);
+        res.assemblyMul = 1.;
+        return res;
+      }
+
       void main() {
         float seed = randoms.z;
         float haze = meta.x;
         float hazeSeed = meta.y;
-        vec2 target = figure.xy + vec2(position.x * figure.z, -position.y * figure.w);
-        if (hazeSeed > 0.0001 && worldMix < .99) {
-          target += vec2(sin(time * .4 + seed * 40.) * 3., cos(time * .3 + seed * 30.) * 2.) * hazeSeed * motion * (1. - worldMix);
-        }
-        vec2 p = target;
-        if (intro < 1.) {
-          float delay = entryMode > 1.5 ? position.y * .24 + seed * .06 : seed * .16;
-          float t = clamp((intro - delay) / (1. - delay), 0., 1.);
-          float invT = 1. - t;
-          float invT2 = invT * invT;
-          float ease = 1. - invT2 * invT2;
-          float arc = sin(t * 3.14159265) * invT * 1.35;
-          if (entryMode < .5) {
-            vec2 origin = (randoms.xy - .5) * viewport * 1.5;
-            if (position.z < .5) origin.x = -viewport.x * .65;
-            else if (position.z < 1.5) origin.x = viewport.x * .65;
-            else if (position.z < 2.5) origin.y = -viewport.y * .65;
-            else origin.y = viewport.y * .65;
-            p = mix(origin, target, ease) + vec2(arc * (seed - .5) * 130., 0.);
-          } else if (entryMode < 1.5) {
-            float angle = randoms.x * 6.2831853 + t * 5.5;
-            float radius = max(viewport.x, viewport.y) * (.55 + randoms.y * .3);
-            vec2 center = figure.xy + vec2(figure.z * .5, -figure.w * .42);
-            vec2 orbit = center + vec2(cos(angle), sin(angle) * .7) * radius;
-            p = mix(orbit, target, ease);
-          } else {
-            vec2 origin = viewport * vec2(.6 + randoms.x * .55, .55 + randoms.y * .45);
-            p = mix(origin, target, ease);
-            p += vec2(-arc * viewport.x * .18, sin(t * 6.2831853 + seed * 3.) * arc * 65.);
-          }
-        }
-        if (spread > 0.) {
-          vec2 scattered = (randoms.xy - .5) * viewport * 1.08;
-          scattered += vec2(sin(time * .45 + seed * 40.), cos(time * .35 + seed * 30.)) * 6.;
-          p = mix(p, scattered, spread * (1. - worldMix));
-        }
 
+        vec2 p;
+        vec3 targetColor;
+        float rawAlpha;
+        float basePt;
+        float inner;
+        float baseAssembly;
         float disperseAmt = 0.;
-        float shapeBlend = 0.;
-        // Fixed (u, v) target across themes: Light <-> Dark only crossfades color & alpha cleanly.
-        vec4 terrainRgba = mix(worldLightRgba, worldDarkRgba, dark);
-        if (worldMix > 0.0001) {
-          // Spatial breeze wave (flowing hair -> distant canopy first) + organic micro-stagger, strictly in [0, 0.24].
-          float spatialWave = clamp(position.x * .48 + (1. - position.y) * .22 + worldTarget.y * .30, 0., 1.);
-          float wDelay = spatialWave * .13 + seed * .11;
-          float wt = clamp(worldMix * 1.24 - wDelay, 0., 1.);
 
-          vec2 tPos = terrainBox.xy + vec2(worldTarget.x * terrainBox.z, -worldTarget.y * terrainBox.w);
-          // Architectural rock strata stay calm; only upper tree canopy sways gently in the breeze.
-          float canopyMask = 1. - smoothstep(.28, .44, worldTarget.y);
-          if (canopyMask > 0.001 && terrainRgba.a > .35) {
-            float sway = canopyMask * smoothstep(.72, 1., wt) * motion;
-            tPos += vec2(
-              sin(time * .65 + worldTarget.x * 7. + seed * 16.) * .68,
-              cos(time * .52 + worldTarget.y * 6. + seed * 14.) * .42
-            ) * sway;
-          }
+        if (abs(sceneTo - sceneFrom) < .5 || sceneMix <= 0.0001) {
+          SceneSample cur = evalScene(sceneFrom, 1., seed, haze, hazeSeed);
+          p = cur.pos;
+          targetColor = cur.color;
+          rawAlpha = cur.alpha;
+          basePt = cur.ptSize;
+          inner = cur.inner;
+          baseAssembly = cur.assemblyMul;
+        } else if (sceneMix >= 0.9999) {
+          SceneSample cur = evalScene(sceneTo, 1., seed, haze, hazeSeed);
+          p = cur.pos;
+          targetColor = cur.color;
+          rawAlpha = cur.alpha;
+          basePt = cur.ptSize;
+          inner = cur.inner;
+          baseAssembly = cur.assemblyMul;
+        } else {
+          SceneSample fromS = evalScene(sceneFrom, 1. - sceneMix, seed, haze, hazeSeed);
+          SceneSample toS = evalScene(sceneTo, smoothstep(.65, 1., sceneMix), seed, haze, hazeSeed);
+
+          // Spatial breeze wave + organic micro-stagger, strictly in [0, 0.24].
+          float wDelay = mix(fromS.waveCoord, toS.waveCoord, .5) * .13 + seed * .11;
+          float wt = clamp(sceneMix * 1.24 - wDelay, 0., 1.);
 
           // Full-screen starfield waypoint S with subtle continuous drift.
           vec2 scattered = (randoms.xy - .5) * viewport * 1.14;
@@ -504,47 +663,45 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
           float invS = 1. - s;
 
           // Divergence-free 2D curl flow field shapes cohesive fluid ribbons across the starfield.
-          vec2 flowUv = mix(randoms.xy, vec2(position.x, worldTarget.y), .22);
-          vec2 curl = flowField(flowUv, time * .7 + worldMix * 1.4);
+          vec2 flowUv = mix(randoms.xy, vec2(fromS.waveCoord, toS.waveCoord), .22);
+          vec2 curl = flowField(flowUv, time * .7 + sceneMix * 1.4);
           float minDim = min(viewport.x, viewport.y);
           vec2 tangent = curl * (minDim * .072) + vec2(minDim * .035, -minDim * .02) * (seed - .5);
 
-          // Cubic Bezier where B(0)=p, B(1)=tPos, and B(0.5)=scattered exactly (zero ring collapse).
-          vec2 cMid = scattered * 1.3333333 - (p + tPos) * .1666667;
+          // Cubic Bezier where B(0)=fromS.pos, B(1)=toS.pos, and B(0.5)=scattered exactly (zero ring collapse).
+          vec2 cMid = scattered * 1.3333333 - (fromS.pos + toS.pos) * .1666667;
           vec2 c1 = cMid - tangent;
           vec2 c2 = cMid + tangent;
           float invS2 = invS * invS;
           float s2 = s * s;
           vec2 bezierPos =
-            (invS2 * invS) * p +
+            (invS2 * invS) * fromS.pos +
             (3. * invS2 * s) * c1 +
             (3. * invS * s2) * c2 +
-            (s2 * s) * tPos;
+            (s2 * s) * toS.pos;
 
           float bell = sin(s * 3.14159265);
           p = bezierPos + curl * (bell * 18.);
           disperseAmt = clamp(bell * (1.26 - .26 * bell), 0., 1.);
-          shapeBlend = smoothstep(.30, .58, wt);
+
+          float shapeBlend = smoothstep(.30, .58, wt);
+          targetColor = mix(fromS.color, toS.color, shapeBlend);
+          rawAlpha = mix(fromS.alpha, toS.alpha, shapeBlend);
+          basePt = mix(fromS.ptSize, toS.ptSize, shapeBlend);
+          inner = mix(fromS.inner, toS.inner, shapeBlend);
+          baseAssembly = mix(fromS.assemblyMul, toS.assemblyMul, shapeBlend);
         }
 
-        // Apply pointer spring interaction in BOTH Screen 1 (portrait) and Screen 2 (terrain); attenuate only mid-flight.
+        // Apply pointer spring interaction in all settled scenes; attenuate only mid-flight.
         p += interactionOffset * (1. - disperseAmt);
 
-        float vHaze = haze * assembly * (1. - shapeBlend) * (1. - disperseAmt);
-        float inner = mix(mix(.43, .22, vHaze), .38, shapeBlend);
         vInnerSq = inner * inner;
-        vec3 portraitColor = mix(rgba.rgb, vec3(.35, .61, .95), vHaze * .25);
-        vec3 targetColor = mix(portraitColor, terrainRgba.rgb, shapeBlend);
-        float effectiveAssembly = mix(assembly, 1., shapeBlend) * (1. - disperseAmt);
+        float effectiveAssembly = baseAssembly * (1. - disperseAmt);
         vColor = mix(uBlue, targetColor, effectiveAssembly);
-        float portraitAlpha = rgba.a * (1. - .25 * vHaze);
-        float terrainAlpha = terrainRgba.a;
         // Smoothly fade ultra-faint mist dots near peak dispersion so vertex culling cuts transition overdraw.
         float mistFade = 1. - smoothstep(.42, .84, disperseAmt) * (1. - smoothstep(.36, .52, seed));
-        vAlpha = mix(portraitAlpha, terrainAlpha, shapeBlend) * mix(meta.z, 1., effectiveAssembly) * mistFade;
-        float portraitPt = pointSize * mix(1., .4 + seed * .46, vHaze);
-        float terrainPt = terrainPointSize * mix(.82, 1.08, terrainRgba.a);
-        float ptSize = mix(portraitPt, terrainPt, shapeBlend) * mix(meta.w, 1., effectiveAssembly);
+        vAlpha = rawAlpha * mix(meta.z, 1., effectiveAssembly) * mistFade;
+        float ptSize = basePt * mix(meta.w, 1., effectiveAssembly);
         // Zero-cost GPU vertex cull: skip rasterization & fragment blending for invisible theme/mist dots.
         if (vAlpha < 0.004 || ptSize < 0.2) {
           gl_PointSize = 0.;
@@ -606,18 +763,21 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
   let height = 1;
   let figureWidth = 1;
   let terrainFitWidth = 460;
+  let stardewFitWidth = 480;
   let clock = 0;
   let entryStartedAt = 0;
   let spreadStartedAt = 0;
   let spreadFrom = 0;
   let spreadTarget = 0;
   let spreadCurrent = 0;
-  let worldMixFrom = 0;
-  let worldMixTarget = 0;
-  let worldMixCurrent = 0;
-  let worldMixStartedAt = 0;
-  const worldMorphDuration = 2.5;
-  let worldMorphActiveDuration = worldMorphDuration;
+  let sceneFromIdx = 0;
+  let sceneToIdx = 0;
+  let sceneMixFrom = 0;
+  let sceneMixTarget = 0;
+  let sceneMixCurrent = 0;
+  let sceneMixStartedAt = 0;
+  const sceneMorphDuration = 2.5;
+  let sceneMorphActiveDuration = sceneMorphDuration;
   let lastTime = 0;
   let prevDelta = 0;
   let lastUpdate = -1;
@@ -649,6 +809,7 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
     renderer.setSize(width, height, false);
     uniforms.pointSize.value = step * figureWidth / sampleWidth * ratio * 1.55;
     uniforms.terrainPointSize.value = Math.max(1.35, (terrainFitWidth / 460) * ratio * 1.12);
+    uniforms.stardewPointSize.value = Math.max(1.35, (stardewFitWidth / 480) * ratio * 1.08);
     dustMaterial.uniforms.ratio.value = ratio;
   }
 
@@ -694,34 +855,45 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
     }
   }
 
-  function updateTerrainBox() {
+  function updateArtworkBox(anchorEl, aspect, boxUniform, ptUniform, baseScale, ptBoost, onFitWidth) {
     if (!bounds) return;
-    const natAspect = terrainAspect;
-    if (terrainAnchor) {
-      const rect = terrainAnchor.getBoundingClientRect();
+    if (anchorEl) {
+      const rect = anchorEl.getBoundingClientRect();
       if (rect.width > 10 && rect.height > 10) {
-        // Aspect-fit inside terrainAnchor so isometric angles stay exact and nothing clips.
         let fitW = rect.width;
-        let fitH = fitW / natAspect;
+        let fitH = fitW / aspect;
         if (fitH > rect.height) {
           fitH = rect.height;
-          fitW = fitH * natAspect;
+          fitW = fitH * aspect;
         }
         const fitLeft = rect.left + (rect.width - fitW) * .5;
         const fitTop = rect.top + (rect.height - fitH) * .5;
-        terrainFitWidth = fitW;
-        uniforms.terrainBox.value.set(fitLeft - bounds.left - width / 2, height / 2 - (fitTop - bounds.top), fitW, fitH);
-        uniforms.terrainPointSize.value = Math.max(1.35, (fitW / 460) * ratio * 1.12);
+        onFitWidth(fitW);
+        boxUniform.value.set(fitLeft - bounds.left - width / 2, height / 2 - (fitTop - bounds.top), fitW, fitH);
+        ptUniform.value = Math.max(1.35, (fitW / baseScale) * ratio * ptBoost);
         return;
       }
     }
-    const tWidth = Math.min(width * .49, 704);
-    const tHeight = tWidth / natAspect;
+    const tWidth = Math.min(width * .49, 720);
+    const tHeight = tWidth / aspect;
     const tLeft = width * .69 - tWidth * .5;
     const tTop = (height - tHeight) * .46;
-    terrainFitWidth = tWidth;
-    uniforms.terrainBox.value.set(tLeft - width / 2, height / 2 - tTop, tWidth, tHeight);
-    uniforms.terrainPointSize.value = Math.max(1.35, (tWidth / 460) * ratio * 1.12);
+    onFitWidth(tWidth);
+    boxUniform.value.set(tLeft - width / 2, height / 2 - tTop, tWidth, tHeight);
+    ptUniform.value = Math.max(1.35, (tWidth / baseScale) * ratio * ptBoost);
+  }
+
+  function updateTerrainBox() {
+    updateArtworkBox(terrainAnchor, terrainAspect, uniforms.terrainBox, uniforms.terrainPointSize, 460, 1.12, w => { terrainFitWidth = w; });
+  }
+
+  function updateStardewBox() {
+    updateArtworkBox(stardewAnchor, stardewAspect, uniforms.stardewBox, uniforms.stardewPointSize, 480, 1.08, w => { stardewFitWidth = w; });
+  }
+
+  function updateSceneBoxes() {
+    updateTerrainBox();
+    updateStardewBox();
   }
 
   function resize() {
@@ -740,7 +912,7 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
     uniforms.figure.value.set(figure.left - bounds.left - width / 2, height / 2 - (figure.top - bounds.top), figure.width, figure.height);
     uniforms.viewport.value.set(width, height);
     uniforms.pointSize.value = step * figureWidth / sampleWidth * ratio * 1.55;
-    updateTerrainBox();
+    updateSceneBoxes();
     dustMaterial.uniforms.width.value = width;
     dustMaterial.uniforms.height.value = height;
     dustMaterial.uniforms.ratio.value = ratio;
@@ -820,10 +992,10 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
       uniforms.spread.value = spreadCurrent;
 
       // Linear timeline with proportional reversal duration; all C2 flow choreography lives in the shader.
-      const wFrac = Math.min((clock - worldMixStartedAt) / worldMorphActiveDuration, 1);
-      worldMixCurrent = worldMixFrom + (worldMixTarget - worldMixFrom) * wFrac;
-      uniforms.worldMix.value = worldMixCurrent;
-      if (width < 701 && worldMixCurrent > .01) updateTerrainBox();
+      const wFrac = Math.min((clock - sceneMixStartedAt) / sceneMorphActiveDuration, 1);
+      sceneMixCurrent = sceneMixFrom + (sceneMixTarget - sceneMixFrom) * wFrac;
+      uniforms.sceneMix.value = sceneMixCurrent;
+      if (width < 701 && (sceneFromIdx !== 0 || sceneToIdx !== 0)) updateSceneBoxes();
 
       progress = intro * (1 - spreadCurrent);
       settled = assembled ? progress === 1 : spreadCurrent === 1;
@@ -832,13 +1004,20 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
       uniforms.time.value = clock;
       uniforms.motion.value = reducedMotion ? .25 : 1;
 
-      const inTerrain = terrainReady && terrainGrid && worldMixCurrent >= .98 && intro === 1;
-      const inPortrait = worldMixCurrent <= .02 && settled;
-      const canInteract = pointer.active && (inPortrait || inTerrain);
+      const settledScene = sceneFromIdx === sceneToIdx
+        ? sceneFromIdx
+        : sceneMixCurrent <= .02 ? sceneFromIdx
+        : sceneMixCurrent >= .98 ? sceneToIdx
+        : -1;
+      const inPortrait = settledScene === 0 && settled;
+      const inTerrain = settledScene === 1 && terrainReady && terrainGrid && intro === 1;
+      const inStardew = settledScene === 2 && stardewReady && stardewGrid && intro === 1;
+      const canInteract = pointer.active && (inPortrait || inTerrain || inStardew);
       const radius = width < 701 ? 52 : 78;
       const radiusSq = radius * radius;
       const figure = uniforms.figure.value;
       const tBox = uniforms.terrainBox.value;
+      const sBox = uniforms.stardewBox.value;
       const sweepDx = pointer.moved ? pointer.x - pointer.prevX : 0;
       const sweepDy = pointer.moved ? pointer.y - pointer.prevY : 0;
       const useMidpoint = canInteract && (sweepDx * sweepDx + sweepDy * sweepDy) > radiusSq * .3;
@@ -853,21 +1032,23 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
         pointer.vx += (rawVx - pointer.vx) * wakeLerp;
         pointer.vy += (rawVy - pointer.vy) * wakeLerp;
 
-        const grid = inTerrain ? terrainGrid : (assembled ? formedGrid : scatteredGrid);
-        const box = inTerrain ? tBox : figure;
-        const useBox = inTerrain || assembled;
+        const grid = inTerrain ? terrainGrid : inStardew ? stardewGrid : (assembled ? formedGrid : scatteredGrid);
+        const box = inTerrain ? tBox : inStardew ? sBox : figure;
+        const useBox = inTerrain || inStardew || assembled;
         const scaleX = useBox ? box.z : width * 1.08;
         const scaleY = useBox ? box.w : height * 1.08;
         const marginX = (radius + 6) / Math.max(scaleX, 1);
         const marginY = (radius + 6) / Math.max(scaleY, 1);
         const { offsets: gOff, indices: gIdx } = grid;
-        // Skip complementary terrain particles that are transparent in the current theme (~45% less CPU work).
-        const filterTerrainRgba = inTerrain
+        // Skip complementary artwork particles that are transparent in the current theme (~45% less CPU work).
+        const filterArtworkRgba = inTerrain
           ? (currentDark < .02 ? terrainLightRgba : currentDark > .98 ? terrainDarkRgba : null)
-          : null;
-        activateGridCells(gOff, gIdx, box, useBox, scaleX, scaleY, marginX, marginY, pointer.x, pointer.y, filterTerrainRgba);
+          : inStardew
+            ? (currentDark < .02 ? stardewLightRgba : currentDark > .98 ? stardewDarkRgba : null)
+            : null;
+        activateGridCells(gOff, gIdx, box, useBox, scaleX, scaleY, marginX, marginY, pointer.x, pointer.y, filterArtworkRgba);
         if (useMidpoint) {
-          activateGridCells(gOff, gIdx, box, useBox, scaleX, scaleY, marginX, marginY, midX, midY, filterTerrainRgba);
+          activateGridCells(gOff, gIdx, box, useBox, scaleX, scaleY, marginX, marginY, midX, midY, filterArtworkRgba);
         }
         pointer.prevX = pointer.x;
         pointer.prevY = pointer.y;
@@ -903,6 +1084,9 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
             if (inTerrain) {
               x = tBox.x + terrainPositions[offset] * tBox.z;
               y = tBox.y - terrainPositions[offset + 1] * tBox.w;
+            } else if (inStardew) {
+              x = sBox.x + stardewPositions[offset] * sBox.z;
+              y = sBox.y - stardewPositions[offset + 1] * sBox.w;
             } else {
               const index3 = i * 3;
               const seed = randoms[index3 + 2];
@@ -1054,33 +1238,81 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
   document.addEventListener('visibilitychange', schedule, { signal: events.signal });
   const worldsScrollEl = terrainAnchor?.closest('.scene-worlds');
   worldsScrollEl?.addEventListener('scroll', () => {
-    if (worldMixCurrent > .01) updateTerrainBox();
+    if (sceneFromIdx === 1 || sceneToIdx === 1) updateTerrainBox();
+  }, { signal: events.signal, passive: true });
+  const stardewScrollEl = stardewAnchor?.closest('.scene-worlds');
+  stardewScrollEl?.addEventListener('scroll', () => {
+    if (sceneFromIdx === 2 || sceneToIdx === 2) updateStardewBox();
   }, { signal: events.signal, passive: true });
   window.addEventListener('scroll', () => {
     bounds = canvas.getBoundingClientRect();
-    if (worldMixCurrent > .01) updateTerrainBox();
+    if (sceneFromIdx !== 0 || sceneToIdx !== 0) updateSceneBoxes();
   }, { signal: events.signal, passive: true });
 
+  function sceneNameToIndex(name) {
+    if (name === 'stardew') return 2;
+    if (name === 'worlds') return 1;
+    return 0;
+  }
+
   function applySceneTransition(nextScene) {
-    const target = nextScene === 'worlds' ? 1 : 0;
-    if (target === worldMixTarget) return;
+    const nextIdx = sceneNameToIndex(nextScene);
+    const activeTargetIdx = sceneMixTarget >= .5 ? sceneToIdx : sceneFromIdx;
+    if (nextIdx === activeTargetIdx && (sceneFromIdx === sceneToIdx || sceneMixCurrent === sceneMixTarget)) return;
     clearInteraction();
-    worldMixFrom = worldMixCurrent;
-    worldMixTarget = target;
-    worldMixStartedAt = clock;
-    worldMorphActiveDuration = Math.max(.7, worldMorphDuration * Math.abs(target - worldMixCurrent));
-    updateTerrainBox();
+    updateSceneBoxes();
+
     if (paused) {
-      worldMixCurrent = target;
-      worldMixFrom = target;
-      uniforms.worldMix.value = target;
+      sceneFromIdx = nextIdx;
+      sceneToIdx = nextIdx;
+      sceneMixFrom = 0;
+      sceneMixTarget = 0;
+      sceneMixCurrent = 0;
+      uniforms.sceneFrom.value = nextIdx;
+      uniforms.sceneTo.value = nextIdx;
+      uniforms.sceneMix.value = 0;
       renderer.render(scene, camera);
+      return;
     }
+
+    const isSettled = sceneFromIdx === sceneToIdx || sceneMixCurrent <= .001 || sceneMixCurrent >= .999;
+    if (isSettled) {
+      const settledIdx = sceneFromIdx === sceneToIdx ? sceneFromIdx : (sceneMixCurrent >= .999 ? sceneToIdx : sceneFromIdx);
+      if (settledIdx === nextIdx) return;
+      sceneFromIdx = settledIdx;
+      sceneToIdx = nextIdx;
+      sceneMixFrom = 0;
+      sceneMixTarget = 1;
+      sceneMixCurrent = 0;
+      sceneMixStartedAt = clock;
+      sceneMorphActiveDuration = sceneMorphDuration;
+    } else if (nextIdx === sceneFromIdx) {
+      sceneMixFrom = sceneMixCurrent;
+      sceneMixTarget = 0;
+      sceneMixStartedAt = clock;
+      sceneMorphActiveDuration = Math.max(.7, sceneMorphDuration * sceneMixCurrent);
+    } else if (nextIdx === sceneToIdx) {
+      sceneMixFrom = sceneMixCurrent;
+      sceneMixTarget = 1;
+      sceneMixStartedAt = clock;
+      sceneMorphActiveDuration = Math.max(.7, sceneMorphDuration * (1 - sceneMixCurrent));
+    } else {
+      // Switching to a 3rd scene mid-flight while dispersed in starfield: redirect smoothly.
+      sceneToIdx = nextIdx;
+      sceneMixFrom = sceneMixCurrent;
+      sceneMixTarget = 1;
+      sceneMixStartedAt = clock;
+      sceneMorphActiveDuration = Math.max(.9, sceneMorphDuration * (1 - sceneMixCurrent));
+    }
+
+    uniforms.sceneFrom.value = sceneFromIdx;
+    uniforms.sceneTo.value = sceneToIdx;
+    uniforms.sceneMix.value = sceneMixCurrent;
     schedule();
   }
 
-  // Prepare Scene 2 terrain in non-blocking slices; direct #worlds loads await immediately.
-  const terrainPromise = sampleUnifiedTerrainAsync(
+  // Prepare Scene 2 (Minecraft) & Scene 3 (Stardew Valley) sequentially in non-blocking slices.
+  const terrainPromise = sampleUnifiedArtworkAsync(
     terrainLightImage,
     terrainDarkImage,
     count,
@@ -1089,9 +1321,10 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
     terrainLightRgba,
     terrainDarkRgba,
     () => disposed,
+    { tintLight: true },
   ).then(result => {
     if (!result || disposed) return;
-    terrainGrid = buildSpatialGrid(result.terrainCells, count);
+    terrainGrid = buildSpatialGrid(result.cells, count);
     terrainAspect = result.aspect || 1.365;
     worldTargetAttr.needsUpdate = true;
     worldLightAttr.needsUpdate = true;
@@ -1103,10 +1336,41 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
       applySceneTransition('worlds');
     }
   }).catch(error => {
-    console.error('Background terrain sampling failed:', error);
+    console.error('Background Minecraft terrain sampling failed:', error);
+  });
+
+  const stardewPromise = (initialScene === 'stardew' ? Promise.resolve() : terrainPromise).then(() => {
+    if (disposed || !stardewLightImage || !stardewDarkImage) return null;
+    return sampleUnifiedArtworkAsync(
+      stardewLightImage,
+      stardewDarkImage,
+      count,
+      portraitOrder,
+      stardewPositions,
+      stardewLightRgba,
+      stardewDarkRgba,
+      () => disposed,
+      { tintLight: false },
+    );
+  }).then(result => {
+    if (!result || disposed) return;
+    stardewGrid = buildSpatialGrid(result.cells, count);
+    stardewAspect = result.aspect || 1.563;
+    stardewTargetAttr.needsUpdate = true;
+    stardewLightAttr.needsUpdate = true;
+    stardewDarkAttr.needsUpdate = true;
+    stardewReady = true;
+    updateStardewBox();
+    if (pendingScene === 'stardew') {
+      pendingScene = null;
+      applySceneTransition('stardew');
+    }
+  }).catch(error => {
+    console.error('Background Stardew Valley sampling failed:', error);
   });
 
   if (initialScene === 'worlds') await terrainPromise;
+  else if (initialScene === 'stardew') await stardewPromise;
 
   resize();
   await renderer.compileAsync(scene, camera);
@@ -1130,6 +1394,10 @@ export async function createParticlePortrait({ canvas, image, terrainLightImage,
     setScene(nextScene) {
       if (nextScene === 'worlds' && !terrainReady) {
         pendingScene = 'worlds';
+        return;
+      }
+      if (nextScene === 'stardew' && !stardewReady) {
+        pendingScene = 'stardew';
         return;
       }
       pendingScene = null;
