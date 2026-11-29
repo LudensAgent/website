@@ -130,7 +130,7 @@ svg { display: block; }
 .brand { display: inline-flex; align-items: center; gap: 11px; font-size: 21px; font-weight: 650; letter-spacing: -.8px; white-space: nowrap; }
 .whale-logo { width: 40px; height: auto; }
 .navigation { margin-left: auto; display: flex; gap: 30px; font-size: 12px; font-weight: 500; }
-.navigation a { color: var(--muted); position: relative; }
+.navigation a { color: var(--muted); position: relative; white-space: nowrap; }
 .navigation a:hover, .navigation a[aria-current='true'], .button-text:hover { color: var(--blue); }
 .navigation a[aria-current='true']::after { content: ''; position: absolute; left: 0; right: 0; bottom: -5px; height: 1px; background: var(--blue); }
 .navigation span { margin-left: 6px; }
