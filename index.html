@@ -65,7 +65,7 @@
           <span class="terrain-cross cross-right"></span>
         </div>
         <div class="portrait-anchor"><img class="portrait-fallback" src="./assets/whale-girl.png" alt="" /></div>
-        <canvas id="particles" role="img" aria-label="A blue-haired whale girl made of colored particles that transitions smoothly into an orthographic Minecraft terrain slice and a Stardew Valley farmstead horizon."></canvas>
+        <canvas id="particles" role="img" aria-label="A blue-haired whale girl made of colored particles that transitions smoothly into an orthographic Minecraft terrain slice, a Stellaris Dyson sphere megastructure, and a Stardew Valley farmstead horizon."></canvas>
         <div class="reading-shade"></div>
       </div>
 
@@ -91,10 +91,11 @@
         </div>
       </header>
 
-      <!-- Minimal 3-scene indicator rail on the right edge -->
+      <!-- Minimal 4-scene indicator rail on the right edge -->
       <nav class="scene-rail" aria-label="Page sections">
         <button type="button" data-scene-target="hero" aria-label="Overview" aria-current="step"><span></span></button>
         <button type="button" data-scene-target="worlds" aria-label="Minecraft"><span></span></button>
+        <button type="button" data-scene-target="stellaris" aria-label="Stellaris"><span></span></button>
         <button type="button" data-scene-target="stardew" aria-label="Stardew Valley"><span></span></button>
       </nav>
 
@@ -170,7 +171,50 @@
           </div>
 
           <div class="worlds-footer">
-            <button type="button" class="world-nav-link" data-scene-target="stardew" aria-label="Next on the roadmap: Stardew Valley">
+            <button type="button" class="world-nav-link" data-scene-target="stellaris" aria-label="Next on the roadmap: Stellaris">
+              <strong>Next on the roadmap</strong>
+              <span>Stellaris <i aria-hidden="true">↓</i></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Scene 3: Planned Worlds — Stellaris -->
+      <section class="scene scene-worlds scene-stellaris" id="stellaris" aria-labelledby="stellaris-title" aria-hidden="true">
+        <div class="worlds-inner">
+          <div class="worlds-grid">
+            <div class="worlds-copy stellaris-copy">
+              <p class="worlds-eyebrow"><span aria-hidden="true"></span>PLANNED WORLDS</p>
+              <h2 id="stellaris-title">Stellaris<span class="title-period">.</span></h2>
+
+              <div class="worlds-blocks">
+                <article class="worlds-block worlds-block-current">
+                  <p class="worlds-label">INTEGRATION</p>
+                  <h3>Stellaris Adapter</h3>
+                  <p class="worlds-text">Next in line for integration. Adapter architecture and companion bridge design are underway.</p>
+                </article>
+
+                <hr class="worlds-rule" />
+
+                <article class="worlds-block worlds-block-archive">
+                  <p class="worlds-label">FIELD NOTES</p>
+                  <h3>Across the starlanes</h3>
+                  <p class="worlds-text">Diplomacy, fog of war, and centuries of galactic history unfold one hyperlane at a time.</p>
+                </article>
+              </div>
+            </div>
+
+            <div class="worlds-visual">
+              <div class="terrain-anchor stellaris-anchor" id="stellaris-anchor" aria-hidden="true">
+                <img class="terrain-fallback terrain-fallback-light stellaris-fallback-light" src="./assets/stellaris-dyson.png" alt="" />
+                <img class="terrain-fallback terrain-fallback-dark stellaris-fallback-dark" src="./assets/stellaris-dyson-dark.png" alt="" />
+              </div>
+              <p class="terrain-caption stellaris-caption">Stellaris · Dyson sphere study</p>
+            </div>
+          </div>
+
+          <div class="worlds-footer">
+            <button type="button" class="world-nav-link" data-scene-target="stardew" aria-label="On the roadmap: Stardew Valley">
               <strong>On the roadmap</strong>
               <span>Stardew Valley <i aria-hidden="true">↓</i></span>
             </button>
@@ -178,7 +222,7 @@
         </div>
       </section>
 
-      <!-- Scene 3: Planned Worlds — Stardew Valley -->
+      <!-- Scene 4: Planned Worlds — Stardew Valley -->
       <section class="scene scene-worlds scene-stardew" id="stardew" aria-labelledby="stardew-title" aria-hidden="true">
         <div class="worlds-inner">
           <div class="worlds-grid">
@@ -213,9 +257,9 @@
           </div>
 
           <div class="worlds-footer">
-            <button type="button" class="world-nav-link" data-scene-target="worlds" aria-label="Previous world: Minecraft">
+            <button type="button" class="world-nav-link" data-scene-target="stellaris" aria-label="Previous world: Stellaris">
               <strong>Previous world</strong>
-              <span>Minecraft <i aria-hidden="true">↑</i></span>
+              <span>Stellaris <i aria-hidden="true">↑</i></span>
             </button>
           </div>
         </div>

@@ -5,8 +5,10 @@ const root = document.documentElement;
 const page = document.querySelector('#page');
 const heroScene = document.querySelector('#home');
 const worldsScene = document.querySelector('#worlds');
+const stellarisScene = document.querySelector('#stellaris');
 const stardewScene = document.querySelector('#stardew');
 const terrainAnchor = document.querySelector('#terrain-anchor');
+const stellarisAnchor = document.querySelector('#stellaris-anchor');
 const stardewAnchor = document.querySelector('#stardew-anchor');
 const sceneTargets = [...document.querySelectorAll('[data-scene-target]')];
 const railButtons = [...document.querySelectorAll('.scene-rail button')];
@@ -21,6 +23,8 @@ const caption = document.querySelector('#assembly-state');
 const portraitImage = document.querySelector('.portrait-fallback');
 const terrainLightImage = document.querySelector('#terrain-anchor .terrain-fallback-light');
 const terrainDarkImage = document.querySelector('#terrain-anchor .terrain-fallback-dark');
+const stellarisLightImage = document.querySelector('#stellaris-anchor .stellaris-fallback-light');
+const stellarisDarkImage = document.querySelector('#stellaris-anchor .stellaris-fallback-dark');
 const stardewLightImage = document.querySelector('#stardew-anchor .stardew-fallback-light');
 const stardewDarkImage = document.querySelector('#stardew-anchor .stardew-fallback-dark');
 const toggleLabel = document.querySelector('#toggle-label');
@@ -78,17 +82,19 @@ let nextCharacterAt = 0;
 let portrait;
 let previousControls = '';
 let previousProgress = -1;
-const SCENES = ['hero', 'worlds', 'stardew'];
-const SCENE_ELEMENTS = { hero: heroScene, worlds: worldsScene, stardew: stardewScene };
-const SCENE_HASHES = { hero: '#home', worlds: '#worlds', stardew: '#stardew' };
+const SCENES = ['hero', 'worlds', 'stellaris', 'stardew'];
+const SCENE_ELEMENTS = { hero: heroScene, worlds: worldsScene, stellaris: stellarisScene, stardew: stardewScene };
+const SCENE_HASHES = { hero: '#home', worlds: '#worlds', stellaris: '#stellaris', stardew: '#stardew' };
 const SCENE_ANNOUNCEMENTS = {
   hero: 'Returning to Ludens Agent overview.',
   worlds: 'Transitioning to Compatible Worlds: Minecraft.',
+  stellaris: 'Transitioning to Planned Worlds: Stellaris.',
   stardew: 'Transitioning to Planned Worlds: Stardew Valley.',
 };
 
 function sceneFromHash(hash) {
   if (hash === '#stardew') return 'stardew';
+  if (hash === '#stellaris') return 'stellaris';
   if (hash === '#worlds') return 'worlds';
   return 'hero';
 }
@@ -138,7 +144,7 @@ window.addEventListener('hashchange', () => {
   setScene(sceneFromHash(window.location.hash), { updateHash: false });
 });
 
-// Discrete full-screen wheel navigation across Overview -> Minecraft -> Stardew Valley.
+// Discrete full-screen wheel navigation across Overview -> Minecraft -> Stellaris -> Stardew Valley.
 window.addEventListener('wheel', event => {
   if (Math.abs(event.deltaY) < 18 || Math.abs(event.deltaY) < Math.abs(event.deltaX)) return;
   const now = performance.now();
@@ -330,10 +336,13 @@ async function startHero() {
     image: portraitImage,
     terrainLightImage,
     terrainDarkImage,
+    stellarisLightImage,
+    stellarisDarkImage,
     stardewLightImage,
     stardewDarkImage,
     anchor: document.querySelector('.portrait-anchor'),
     terrainAnchor,
+    stellarisAnchor,
     stardewAnchor,
     reducedMotion: motionPreference.matches,
     theme: root.dataset.theme,

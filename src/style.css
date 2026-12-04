@@ -69,6 +69,7 @@ svg { display: block; }
 .atmosphere::after { content: ''; position: absolute; inset: 0; opacity: .16; transform: translateZ(0); contain: strict; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 128 128' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.92' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23838c9d' opacity='.18' filter='url(%23n)' d='M0 0h128v128H0z'/%3E%3C/svg%3E"); }
 .background-lines { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--blue); opacity: .28; pointer-events: none; transition: opacity .9s cubic-bezier(.22, 1, .36, 1); }
 .page[data-scene='worlds'] .background-lines,
+.page[data-scene='stellaris'] .background-lines,
 .page[data-scene='stardew'] .background-lines { opacity: .07; }
 .background-lines path { stroke-width: 1; vector-effect: non-scaling-stroke; }
 
@@ -76,10 +77,12 @@ svg { display: block; }
 .portrait-fallback, .terrain-fallback { width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .6s ease; }
 .static-portrait .portrait-fallback { opacity: 1; }
 .static-portrait[data-scene='worlds'] .portrait-fallback,
+.static-portrait[data-scene='stellaris'] .portrait-fallback,
 .static-portrait[data-scene='stardew'] .portrait-fallback { opacity: 0; }
 #particles { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; touch-action: none; will-change: transform; }
 .reading-shade { position: absolute; z-index: 2; inset: 0; pointer-events: none; background: linear-gradient(90deg, var(--bg) 0%, transparent 15%), linear-gradient(0deg, var(--bg), transparent 15%); opacity: .8; transition: opacity .7s ease; }
 .page[data-scene='worlds'] .reading-shade,
+.page[data-scene='stellaris'] .reading-shade,
 .page[data-scene='stardew'] .reading-shade { opacity: 0; }
 
 /* Orbits smoothly transform in sync with the 2.5s disperse -> unhurried converge wave */
@@ -97,6 +100,9 @@ svg { display: block; }
 .page[data-scene='worlds'] .orbits {
   transform: translate(calc(-50% - 3vw), -53%) rotate(-14deg) scale(.88, .64);
 }
+.page[data-scene='stellaris'] .orbits {
+  transform: translate(calc(-50% - 1.5vw), -52%) rotate(-18deg) scale(.96, .72);
+}
 .page[data-scene='stardew'] .orbits {
   transform: translate(calc(-50% - 2vw), -51%) rotate(-8deg) scale(.94, .68);
 }
@@ -107,16 +113,21 @@ svg { display: block; }
 .page[data-scene='worlds'] .orbit-one,
 .page[data-scene='worlds'] .orbit-two,
 .page[data-scene='worlds'] .orbit-star,
+.page[data-scene='stellaris'] .orbit-one,
+.page[data-scene='stellaris'] .orbit-two,
+.page[data-scene='stellaris'] .orbit-star,
 .page[data-scene='stardew'] .orbit-one,
 .page[data-scene='stardew'] .orbit-two,
 .page[data-scene='stardew'] .orbit-star { opacity: 0; }
 .page[data-scene='worlds'] .orbit-three,
+.page[data-scene='stellaris'] .orbit-three,
 .page[data-scene='stardew'] .orbit-three { opacity: 1; }
 .orbit-star { position: absolute; height: 4px; width: 4px; background: var(--blue); box-shadow: 0 0 12px var(--blue); transition: opacity .6s ease; }
 .star-one { top: 16%; left: 23%; }
 .star-two { right: 6%; bottom: 27%; width: 6px; height: 6px; }
 .terrain-cross { position: absolute; width: 10px; height: 10px; opacity: 0; transition: opacity .75s ease .35s; }
 .page[data-scene='worlds'] .terrain-cross,
+.page[data-scene='stellaris'] .terrain-cross,
 .page[data-scene='stardew'] .terrain-cross { opacity: .58; }
 .terrain-cross::before, .terrain-cross::after { content: ''; position: absolute; background: var(--blue); }
 .terrain-cross::before { left: 50%; top: 0; bottom: 0; width: 1px; transform: translateX(-50%); }
@@ -157,6 +168,7 @@ svg { display: block; }
   transition: opacity .45s ease, transform .55s cubic-bezier(.22, 1, .36, 1), visibility .45s;
 }
 .page[data-scene='worlds'] .particle-controls,
+.page[data-scene='stellaris'] .particle-controls,
 .page[data-scene='stardew'] .particle-controls { opacity: 0; transform: translateY(-10px); visibility: hidden; pointer-events: none; }
 .particle-controls button { border: 0; background: transparent; border-radius: 25px; display: flex; align-items: center; justify-content: center; height: 36px; color: var(--muted); }
 .particle-controls button:hover { color: var(--blue); background: #6697ef0d; }
@@ -212,6 +224,7 @@ svg { display: block; }
   transition: opacity .95s cubic-bezier(.16, 1, .3, 1) .82s, visibility 0s linear .82s;
 }
 .page[data-scene='worlds'] .scene-hero,
+.page[data-scene='stellaris'] .scene-hero,
 .page[data-scene='stardew'] .scene-hero {
   opacity: 0;
   visibility: hidden;
@@ -223,18 +236,21 @@ svg { display: block; }
   transition: opacity 1.05s cubic-bezier(.16, 1, .3, 1) .86s, transform 1.25s cubic-bezier(.16, 1, .3, 1) .86s;
 }
 .page[data-scene='worlds'] .scene-hero .hero-copy,
+.page[data-scene='stellaris'] .scene-hero .hero-copy,
 .page[data-scene='stardew'] .scene-hero .hero-copy {
   opacity: 0;
   transform: translateY(calc(-45% - 18px));
   transition: opacity .60s cubic-bezier(.4, 0, .6, 1) 0s, transform .72s cubic-bezier(.4, 0, .6, 1) 0s;
 }
 .page[data-scene='worlds'] .scene-hero .telemetry,
+.page[data-scene='stellaris'] .scene-hero .telemetry,
 .page[data-scene='stardew'] .scene-hero .telemetry {
   opacity: 0;
   transform: translateY(-12px);
   transition: opacity .52s ease 0s, transform .62s ease 0s;
 }
 .page[data-scene='worlds'] .scene-hero .footer,
+.page[data-scene='stellaris'] .scene-hero .footer,
 .page[data-scene='stardew'] .scene-hero .footer {
   opacity: 0;
   transform: translateY(10px);
@@ -250,6 +266,7 @@ svg { display: block; }
   transition: opacity .62s cubic-bezier(.4, 0, .6, 1) 0s, visibility 0s linear .62s;
 }
 .page[data-scene='worlds'] #worlds,
+.page[data-scene='stellaris'] #stellaris,
 .page[data-scene='stardew'] #stardew {
   opacity: 1;
   visibility: visible;
@@ -348,18 +365,25 @@ h1 > span { color: var(--blue); }
   transition: opacity .52s cubic-bezier(.4, 0, .6, 1) 0s, transform .60s cubic-bezier(.4, 0, .6, 1) 0s;
 }
 .page[data-scene='worlds'] #worlds .worlds-eyebrow,
+.page[data-scene='stellaris'] #stellaris .worlds-eyebrow,
 .page[data-scene='stardew'] #stardew .worlds-eyebrow { opacity: 1; transform: none; transition: opacity .96s cubic-bezier(.16, 1, .3, 1) .78s, transform 1.15s cubic-bezier(.16, 1, .3, 1) .78s; }
 .page[data-scene='worlds'] #worlds .worlds-copy h2,
+.page[data-scene='stellaris'] #stellaris .worlds-copy h2,
 .page[data-scene='stardew'] #stardew .worlds-copy h2 { opacity: 1; transform: none; transition: opacity 1.00s cubic-bezier(.16, 1, .3, 1) .90s, transform 1.20s cubic-bezier(.16, 1, .3, 1) .90s; }
 .page[data-scene='worlds'] #worlds .worlds-block-current,
+.page[data-scene='stellaris'] #stellaris .worlds-block-current,
 .page[data-scene='stardew'] #stardew .worlds-block-current { opacity: 1; transform: none; transition: opacity 1.00s cubic-bezier(.16, 1, .3, 1) 1.06s, transform 1.20s cubic-bezier(.16, 1, .3, 1) 1.06s; }
 .page[data-scene='worlds'] #worlds .worlds-rule,
+.page[data-scene='stellaris'] #stellaris .worlds-rule,
 .page[data-scene='stardew'] #stardew .worlds-rule { opacity: 1; transform: none; transition: opacity .95s cubic-bezier(.16, 1, .3, 1) 1.14s, transform 1.12s cubic-bezier(.16, 1, .3, 1) 1.14s; }
 .page[data-scene='worlds'] #worlds .worlds-block-archive,
+.page[data-scene='stellaris'] #stellaris .worlds-block-archive,
 .page[data-scene='stardew'] #stardew .worlds-block-archive { opacity: 1; transform: none; transition: opacity 1.00s cubic-bezier(.16, 1, .3, 1) 1.22s, transform 1.20s cubic-bezier(.16, 1, .3, 1) 1.22s; }
 .page[data-scene='worlds'] #worlds .terrain-caption,
+.page[data-scene='stellaris'] #stellaris .terrain-caption,
 .page[data-scene='stardew'] #stardew .terrain-caption { opacity: 1; transform: none; transition: opacity 1.00s cubic-bezier(.16, 1, .3, 1) 1.12s, transform 1.20s cubic-bezier(.16, 1, .3, 1) 1.12s; }
 .page[data-scene='worlds'] #worlds .worlds-footer,
+.page[data-scene='stellaris'] #stellaris .worlds-footer,
 .page[data-scene='stardew'] #stardew .worlds-footer { opacity: 1; transform: none; transition: opacity 1.00s cubic-bezier(.16, 1, .3, 1) 1.32s, transform 1.18s cubic-bezier(.16, 1, .3, 1) 1.32s; }
 
 .worlds-eyebrow {
@@ -414,17 +438,23 @@ h1 > span { color: var(--blue); }
   pointer-events: none;
 }
 .terrain-anchor { position: relative; width: min(100%, 48vw, calc(64svh * 1.365)); aspect-ratio: 1024 / 750; margin: 0 auto; }
+.stellaris-anchor { width: min(100%, 52vw, calc(58svh * 1.925)); aspect-ratio: 1024 / 532; }
 .stardew-anchor { width: min(100%, 49vw, calc(62svh * 1.563)); aspect-ratio: 1024 / 655; }
 .terrain-fallback { position: absolute; inset: 0; }
 .static-portrait[data-scene='worlds'] #worlds .terrain-fallback-light,
+.static-portrait[data-scene='stellaris'] #stellaris .terrain-fallback-light,
 .static-portrait[data-scene='stardew'] #stardew .terrain-fallback-light { opacity: 1; }
 .static-portrait[data-scene='worlds'] #worlds .terrain-fallback-dark,
+.static-portrait[data-scene='stellaris'] #stellaris .terrain-fallback-dark,
 .static-portrait[data-scene='stardew'] #stardew .terrain-fallback-dark { opacity: 0; }
 [data-theme='dark'] .static-portrait[data-scene='worlds'] #worlds .terrain-fallback-light,
+[data-theme='dark'] .static-portrait[data-scene='stellaris'] #stellaris .terrain-fallback-light,
 [data-theme='dark'] .static-portrait[data-scene='stardew'] #stardew .terrain-fallback-light { opacity: 0; }
 [data-theme='dark'] .static-portrait[data-scene='worlds'] #worlds .terrain-fallback-dark,
+[data-theme='dark'] .static-portrait[data-scene='stellaris'] #stellaris .terrain-fallback-dark,
 [data-theme='dark'] .static-portrait[data-scene='stardew'] #stardew .terrain-fallback-dark { opacity: 1; }
 .terrain-caption { width: min(100%, 48vw, calc(64svh * 1.365)); text-align: right; margin: 22px auto 0; font: 11px/1.4 var(--mono); letter-spacing: .04em; color: var(--muted); white-space: nowrap; }
+.stellaris-caption { width: min(100%, 52vw, calc(58svh * 1.925)); }
 .stardew-caption { width: min(100%, 49vw, calc(62svh * 1.563)); }
 
 .worlds-footer { margin-top: 36px; padding-top: 20px; border-top: 1px solid var(--line); }
@@ -482,6 +512,7 @@ h1 > span { color: var(--blue); }
   .worlds-rule { margin: clamp(28px, 2.8svh, 52px) 0; }
   .worlds-repo-link { font-size: clamp(15px, calc(10px + .42vw), 24px); margin-top: clamp(20px, 1.8svh, 34px); }
   .terrain-anchor, .terrain-caption { width: min(100%, 49vw, calc(66svh * 1.365)); }
+  .stellaris-anchor, .stellaris-caption { width: min(100%, 53vw, calc(60svh * 1.925)); }
   .stardew-anchor, .stardew-caption { width: min(100%, 50vw, calc(64svh * 1.563)); }
   .terrain-caption { font-size: clamp(12px, .52vw, 18px); margin-top: clamp(18px, 1.6svh, 30px); }
   .worlds-footer { margin-top: clamp(32px, 2.6svh, 54px); padding-top: clamp(20px, 1.6svh, 30px); }
@@ -505,6 +536,7 @@ h1 > span { color: var(--blue); }
   .orbits { width: 125%; left: 69%; top: 40%; }
   .hero-copy { left: 7%; top: auto; bottom: 105px; transform: none; width: 87%; }
   .page[data-scene='worlds'] .scene-hero .hero-copy,
+  .page[data-scene='stellaris'] .scene-hero .hero-copy,
   .page[data-scene='stardew'] .scene-hero .hero-copy { transform: translateY(-18px); }
   .eyebrow { font-size: 8px; letter-spacing: 1.7px; margin-bottom: 17px; }
   h1 { font-size: clamp(61px, 15vw, 91px); letter-spacing: -.065em; }
@@ -527,7 +559,9 @@ h1 > span { color: var(--blue); }
   .worlds-copy h2 { order: 2; font-size: clamp(52px, 12vw, 76px); }
   .worlds-visual { order: 3; align-items: flex-start; width: 100%; }
   .terrain-anchor, .stardew-anchor { width: 86vw; margin: 0 auto; }
+  .stellaris-anchor { width: 90vw; margin: 0 auto; }
   .terrain-caption, .stardew-caption { width: 86vw; text-align: right; margin: 12px auto 0; }
+  .stellaris-caption { width: 90vw; text-align: right; margin: 12px auto 0; }
   .worlds-blocks { order: 4; margin-top: 6px; max-width: none; }
   .worlds-repo-link { min-height: 44px; display: inline-flex; align-items: center; padding-bottom: 0; }
   .worlds-footer { margin-top: 28px; }
@@ -537,6 +571,7 @@ h1 > span { color: var(--blue); }
 @media (max-height: 740px) and (min-width: 701px) {
   .hero-copy { transform: translateY(-43%); }
   .page[data-scene='worlds'] .scene-hero .hero-copy,
+  .page[data-scene='stellaris'] .scene-hero .hero-copy,
   .page[data-scene='stardew'] .scene-hero .hero-copy { transform: translateY(calc(-43% - 20px)); }
   h1 { font-size: clamp(68px, 7vw, 100px); }
   .eyebrow { margin-bottom: 19px; }
@@ -551,6 +586,7 @@ h1 > span { color: var(--blue); }
   .worlds-text { font-size: 14px; line-height: 1.55; }
   .worlds-repo-link { margin-top: 12px; }
   .terrain-anchor, .terrain-caption { width: min(100%, 46vw, calc(58svh * 1.365)); }
+  .stellaris-anchor, .stellaris-caption { width: min(100%, 49vw, calc(52svh * 1.925)); }
   .stardew-anchor, .stardew-caption { width: min(100%, 47vw, calc(56svh * 1.563)); }
   .terrain-caption { margin-top: 16px; }
   .worlds-footer { margin-top: 22px; padding-top: 14px; }
@@ -569,6 +605,7 @@ h1 > span { color: var(--blue); }
   .worlds-blocks { margin-top: 26px; }
   .worlds-rule { margin: 20px 0; }
   .terrain-anchor, .terrain-caption { width: min(100%, 44vw, calc(58svh * 1.365)); }
+  .stellaris-anchor, .stellaris-caption { width: min(100%, 48vw, calc(52svh * 1.925)); }
   .stardew-anchor, .stardew-caption { width: min(100%, 46vw, calc(56svh * 1.563)); }
 }
 @media (prefers-reduced-motion: reduce) {

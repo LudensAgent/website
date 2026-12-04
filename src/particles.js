@@ -247,16 +247,19 @@ async function sampleUnifiedArtworkAsync(
   return { cells, aspect: spanX / spanY };
 }
 
-/** GPU entrance, 3-scene C2 curl-flow starfield morph, dual-polarity theme crossfade, and fluid spring interaction. */
+/** GPU entrance, 4-scene C2 curl-flow starfield morph, dual-polarity theme crossfade, and fluid spring interaction. */
 export async function createParticlePortrait({
   canvas,
   image,
   terrainLightImage,
   terrainDarkImage,
+  stellarisLightImage,
+  stellarisDarkImage,
   stardewLightImage,
   stardewDarkImage,
   anchor,
   terrainAnchor,
+  stellarisAnchor,
   stardewAnchor,
   reducedMotion,
   theme,
@@ -366,13 +369,20 @@ export async function createParticlePortrait({
   const scatteredGrid = buildSpatialGrid(scatteredCells, count);
   const portraitOrder = bucketOrder2D(count, formedPositions, null, 2);
 
-  // Pre-allocate Scene 2 (Minecraft) & Scene 3 (Stardew Valley) GPU buffers so shader compiles once.
+  // Pre-allocate Scene 2 (Minecraft), Scene 3 (Stellaris), & Scene 4 (Stardew Valley) GPU buffers so shader compiles once.
   const terrainPositions = new Float32Array(count * 2);
   const terrainLightRgba = new Uint8Array(count * 4);
   const terrainDarkRgba = new Uint8Array(count * 4);
   let terrainGrid = null;
   let terrainAspect = 1.365;
   let terrainReady = false;
+
+  const stellarisPositions = new Float32Array(count * 2);
+  const stellarisLightRgba = new Uint8Array(count * 4);
+  const stellarisDarkRgba = new Uint8Array(count * 4);
+  let stellarisGrid = null;
+  let stellarisAspect = 1.9248;
+  let stellarisReady = false;
 
   const stardewPositions = new Float32Array(count * 2);
   const stardewLightRgba = new Uint8Array(count * 4);
@@ -408,6 +418,12 @@ export async function createParticlePortrait({
   geometry.setAttribute('worldTarget', worldTargetAttr);
   geometry.setAttribute('worldLightRgba', worldLightAttr);
   geometry.setAttribute('worldDarkRgba', worldDarkAttr);
+  const stellarisTargetAttr = new BufferAttribute(stellarisPositions, 2);
+  const stellarisLightAttr = new BufferAttribute(stellarisLightRgba, 4, true);
+  const stellarisDarkAttr = new BufferAttribute(stellarisDarkRgba, 4, true);
+  geometry.setAttribute('stellarisTarget', stellarisTargetAttr);
+  geometry.setAttribute('stellarisLightRgba', stellarisLightAttr);
+  geometry.setAttribute('stellarisDarkRgba', stellarisDarkAttr);
   const stardewTargetAttr = new BufferAttribute(stardewPositions, 2);
   const stardewLightAttr = new BufferAttribute(stardewLightRgba, 4, true);
   const stardewDarkAttr = new BufferAttribute(stardewDarkRgba, 4, true);
@@ -438,6 +454,7 @@ export async function createParticlePortrait({
     uniforms: {
       pointSize: { value: 2 },
       terrainPointSize: { value: 2 },
+      stellarisPointSize: { value: 2 },
       stardewPointSize: { value: 2 },
       assembly: { value: 0 },
       dark: { value: initialDark },
@@ -452,6 +469,7 @@ export async function createParticlePortrait({
       viewport: { value: new Vector2(1, 1) },
       figure: { value: new Vector4() },
       terrainBox: { value: new Vector4() },
+      stellarisBox: { value: new Vector4() },
       stardewBox: { value: new Vector4() },
       motion: { value: reducedMotion ? .25 : 1 },
     },
@@ -462,15 +480,19 @@ export async function createParticlePortrait({
       attribute vec2 worldTarget;
       attribute vec4 worldLightRgba;
       attribute vec4 worldDarkRgba;
+      attribute vec2 stellarisTarget;
+      attribute vec4 stellarisLightRgba;
+      attribute vec4 stellarisDarkRgba;
       attribute vec2 stardewTarget;
       attribute vec4 stardewLightRgba;
       attribute vec4 stardewDarkRgba;
       attribute vec2 interactionOffset;
-      uniform float pointSize, terrainPointSize, stardewPointSize, assembly, dark, time, intro, spread, sceneFrom, sceneTo, sceneMix, entryMode, motion;
+      uniform float pointSize, terrainPointSize, stellarisPointSize, stardewPointSize, assembly, dark, time, intro, spread, sceneFrom, sceneTo, sceneMix, entryMode, motion;
       uniform vec3 uBlue;
       uniform vec2 viewport;
       uniform vec4 figure;
       uniform vec4 terrainBox;
+      uniform vec4 stellarisBox;
       uniform vec4 stardewBox;
       varying vec3 vColor;
       varying float vAlpha;
@@ -564,7 +586,61 @@ export async function createParticlePortrait({
           res.assemblyMul = 1.;
           return res;
         }
-        // Scene 2: Stardew Valley horizon study (coherent rising chimney smoke, tree breeze, & slow cloud drift).
+        if (id < 2.5) {
+          // Scene 2: Stellaris Dyson Sphere study (convective star plasma, stately orbital habitat hover, & cruising fleet).
+          vec4 dysonRgba = mix(stellarisLightRgba, stellarisDarkRgba, dark);
+          vec2 dPos = stellarisBox.xy + vec2(stellarisTarget.x * stellarisBox.z, -stellarisTarget.y * stellarisBox.w);
+          float starPulseBoost = 1.;
+          if (dysonRgba.a > .08 && settleAmt > 0.001) {
+            float scale = stellarisBox.z / 700.;
+            float cosmicAmp = settleAmt * motion * scale;
+            // 1. Blazing central star plasma behind geodesic Dyson struts:
+            //    selected by radial star disc + cyan chroma so dark-cobalt Dyson frame & armor stay rock-solid.
+            vec2 starDelta = vec2((stellarisTarget.x - .296) * 1.925, stellarisTarget.y - .506);
+            float starDist = length(starDelta);
+            float inStar = 1. - smoothstep(.23, .285, starDist);
+            float cyanChroma = smoothstep(.46, .58, stellarisLightRgba.g) * smoothstep(.17, .24, stellarisLightRgba.g - stellarisLightRgba.r);
+            float starPlasma = inStar * max(cyanChroma, 1. - smoothstep(.04, .12, stellarisLightRgba.a));
+            if (starPlasma > 0.001) {
+              vec2 radialDir = starDist > 0.004 ? starDelta / starDist : vec2(0., 1.);
+              float starAngle = starDist > 0.004 ? atan(starDelta.y, starDelta.x) : 0.;
+              float swirl = sin(time * 1.35 + starDist * 22. - starAngle * 2.) * 1.9;
+              float breathe = sin(time * .95 + starDist * 10.) * 1.5;
+              vec2 tangDir = vec2(-radialDir.y, radialDir.x);
+              dPos += (radialDir * breathe + tangDir * swirl) * starPlasma * cosmicAmp;
+              starPulseBoost = 1. + sin(time * 1.4 + seed * 6.2831) * .08 * starPlasma * settleAmt * motion;
+            } else {
+              // 2. Floating orbital habitats: each megacity hovers smoothly as one rigid platform.
+              float mainHab = smoothstep(.43, .465, stellarisTarget.x) * (1. - smoothstep(.685, .715, stellarisTarget.x))
+                * smoothstep(.56, .60, stellarisTarget.y) * (1. - smoothstep(.80, .84, stellarisTarget.y));
+              float midHab = smoothstep(.54, .57, stellarisTarget.x) * (1. - smoothstep(.73, .76, stellarisTarget.x))
+                * smoothstep(.43, .465, stellarisTarget.y) * (1. - smoothstep(.56, .59, stellarisTarget.y));
+              float leftHab = (1. - smoothstep(.10, .13, stellarisTarget.x))
+                * smoothstep(.60, .64, stellarisTarget.y) * (1. - smoothstep(.82, .86, stellarisTarget.y));
+              float habitatMask = max(mainHab, max(midHab, leftHab));
+              if (habitatMask > 0.001) {
+                float habHover = sin(time * .88) * mainHab + sin(time * .82 + 1.9) * midHab + sin(time * .92 + 3.6) * leftHab;
+                dPos.y += habHover * 2.2 * cosmicAmp;
+              } else {
+                // 3. Receding starship fleet on the right: smooth orbital cruise & subtle vertical drift.
+                float fleetMask = smoothstep(.70, .74, stellarisTarget.x) * smoothstep(.42, .47, stellarisTarget.y) * (1. - smoothstep(.82, .88, stellarisTarget.y));
+                if (fleetMask > 0.001) {
+                  float cruisePhase = time * 1.25 - stellarisTarget.x * 6.5;
+                  dPos += vec2(sin(cruisePhase) * 2.6, cos(cruisePhase * .9 + stellarisTarget.y * 5.) * 1.1) * fleetMask * cosmicAmp;
+                }
+              }
+            }
+          }
+          res.pos = dPos;
+          res.color = dysonRgba.rgb;
+          res.alpha = dysonRgba.a;
+          res.ptSize = stellarisPointSize * mix(.84, 1.08, dysonRgba.a) * starPulseBoost;
+          res.inner = .38;
+          res.waveCoord = clamp(stellarisTarget.x * .66 + stellarisTarget.y * .34, 0., 1.);
+          res.assemblyMul = 1.;
+          return res;
+        }
+        // Scene 3: Stardew Valley horizon study (coherent rising chimney smoke, tree breeze, & slow cloud drift).
         vec4 stardewRgba = mix(stardewLightRgba, stardewDarkRgba, dark);
         vec2 sPos = stardewBox.xy + vec2(stardewTarget.x * stardewBox.z, -stardewTarget.y * stardewBox.w);
         if (stardewRgba.a > .08 && settleAmt > 0.001) {
@@ -763,6 +839,7 @@ export async function createParticlePortrait({
   let height = 1;
   let figureWidth = 1;
   let terrainFitWidth = 460;
+  let stellarisFitWidth = 520;
   let stardewFitWidth = 480;
   let clock = 0;
   let entryStartedAt = 0;
@@ -809,6 +886,7 @@ export async function createParticlePortrait({
     renderer.setSize(width, height, false);
     uniforms.pointSize.value = step * figureWidth / sampleWidth * ratio * 1.55;
     uniforms.terrainPointSize.value = Math.max(1.35, (terrainFitWidth / 460) * ratio * 1.12);
+    uniforms.stellarisPointSize.value = Math.max(1.35, (stellarisFitWidth / 500) * ratio * 1.12);
     uniforms.stardewPointSize.value = Math.max(1.35, (stardewFitWidth / 480) * ratio * 1.08);
     dustMaterial.uniforms.ratio.value = ratio;
   }
@@ -887,12 +965,17 @@ export async function createParticlePortrait({
     updateArtworkBox(terrainAnchor, terrainAspect, uniforms.terrainBox, uniforms.terrainPointSize, 460, 1.12, w => { terrainFitWidth = w; });
   }
 
+  function updateStellarisBox() {
+    updateArtworkBox(stellarisAnchor, stellarisAspect, uniforms.stellarisBox, uniforms.stellarisPointSize, 500, 1.12, w => { stellarisFitWidth = w; });
+  }
+
   function updateStardewBox() {
     updateArtworkBox(stardewAnchor, stardewAspect, uniforms.stardewBox, uniforms.stardewPointSize, 480, 1.08, w => { stardewFitWidth = w; });
   }
 
   function updateSceneBoxes() {
     updateTerrainBox();
+    updateStellarisBox();
     updateStardewBox();
   }
 
@@ -1011,12 +1094,14 @@ export async function createParticlePortrait({
         : -1;
       const inPortrait = settledScene === 0 && settled;
       const inTerrain = settledScene === 1 && terrainReady && terrainGrid && intro === 1;
-      const inStardew = settledScene === 2 && stardewReady && stardewGrid && intro === 1;
-      const canInteract = pointer.active && (inPortrait || inTerrain || inStardew);
+      const inStellaris = settledScene === 2 && stellarisReady && stellarisGrid && intro === 1;
+      const inStardew = settledScene === 3 && stardewReady && stardewGrid && intro === 1;
+      const canInteract = pointer.active && (inPortrait || inTerrain || inStellaris || inStardew);
       const radius = width < 701 ? 52 : 78;
       const radiusSq = radius * radius;
       const figure = uniforms.figure.value;
       const tBox = uniforms.terrainBox.value;
+      const dBox = uniforms.stellarisBox.value;
       const sBox = uniforms.stardewBox.value;
       const sweepDx = pointer.moved ? pointer.x - pointer.prevX : 0;
       const sweepDy = pointer.moved ? pointer.y - pointer.prevY : 0;
@@ -1032,9 +1117,9 @@ export async function createParticlePortrait({
         pointer.vx += (rawVx - pointer.vx) * wakeLerp;
         pointer.vy += (rawVy - pointer.vy) * wakeLerp;
 
-        const grid = inTerrain ? terrainGrid : inStardew ? stardewGrid : (assembled ? formedGrid : scatteredGrid);
-        const box = inTerrain ? tBox : inStardew ? sBox : figure;
-        const useBox = inTerrain || inStardew || assembled;
+        const grid = inTerrain ? terrainGrid : inStellaris ? stellarisGrid : inStardew ? stardewGrid : (assembled ? formedGrid : scatteredGrid);
+        const box = inTerrain ? tBox : inStellaris ? dBox : inStardew ? sBox : figure;
+        const useBox = inTerrain || inStellaris || inStardew || assembled;
         const scaleX = useBox ? box.z : width * 1.08;
         const scaleY = useBox ? box.w : height * 1.08;
         const marginX = (radius + 6) / Math.max(scaleX, 1);
@@ -1043,9 +1128,11 @@ export async function createParticlePortrait({
         // Skip complementary artwork particles that are transparent in the current theme (~45% less CPU work).
         const filterArtworkRgba = inTerrain
           ? (currentDark < .02 ? terrainLightRgba : currentDark > .98 ? terrainDarkRgba : null)
-          : inStardew
-            ? (currentDark < .02 ? stardewLightRgba : currentDark > .98 ? stardewDarkRgba : null)
-            : null;
+          : inStellaris
+            ? (currentDark < .02 ? stellarisLightRgba : currentDark > .98 ? stellarisDarkRgba : null)
+            : inStardew
+              ? (currentDark < .02 ? stardewLightRgba : currentDark > .98 ? stardewDarkRgba : null)
+              : null;
         activateGridCells(gOff, gIdx, box, useBox, scaleX, scaleY, marginX, marginY, pointer.x, pointer.y, filterArtworkRgba);
         if (useMidpoint) {
           activateGridCells(gOff, gIdx, box, useBox, scaleX, scaleY, marginX, marginY, midX, midY, filterArtworkRgba);
@@ -1084,6 +1171,9 @@ export async function createParticlePortrait({
             if (inTerrain) {
               x = tBox.x + terrainPositions[offset] * tBox.z;
               y = tBox.y - terrainPositions[offset + 1] * tBox.w;
+            } else if (inStellaris) {
+              x = dBox.x + stellarisPositions[offset] * dBox.z;
+              y = dBox.y - stellarisPositions[offset + 1] * dBox.w;
             } else if (inStardew) {
               x = sBox.x + stardewPositions[offset] * sBox.z;
               y = sBox.y - stardewPositions[offset + 1] * sBox.w;
@@ -1240,9 +1330,13 @@ export async function createParticlePortrait({
   worldsScrollEl?.addEventListener('scroll', () => {
     if (sceneFromIdx === 1 || sceneToIdx === 1) updateTerrainBox();
   }, { signal: events.signal, passive: true });
+  const stellarisScrollEl = stellarisAnchor?.closest('.scene-worlds');
+  stellarisScrollEl?.addEventListener('scroll', () => {
+    if (sceneFromIdx === 2 || sceneToIdx === 2) updateStellarisBox();
+  }, { signal: events.signal, passive: true });
   const stardewScrollEl = stardewAnchor?.closest('.scene-worlds');
   stardewScrollEl?.addEventListener('scroll', () => {
-    if (sceneFromIdx === 2 || sceneToIdx === 2) updateStardewBox();
+    if (sceneFromIdx === 3 || sceneToIdx === 3) updateStardewBox();
   }, { signal: events.signal, passive: true });
   window.addEventListener('scroll', () => {
     bounds = canvas.getBoundingClientRect();
@@ -1250,7 +1344,8 @@ export async function createParticlePortrait({
   }, { signal: events.signal, passive: true });
 
   function sceneNameToIndex(name) {
-    if (name === 'stardew') return 2;
+    if (name === 'stardew') return 3;
+    if (name === 'stellaris') return 2;
     if (name === 'worlds') return 1;
     return 0;
   }
@@ -1311,7 +1406,7 @@ export async function createParticlePortrait({
     schedule();
   }
 
-  // Prepare Scene 2 (Minecraft) & Scene 3 (Stardew Valley) sequentially in non-blocking slices.
+  // Prepare Scene 2 (Minecraft), Scene 3 (Stellaris), & Scene 4 (Stardew Valley) sequentially in non-blocking slices.
   const terrainPromise = sampleUnifiedArtworkAsync(
     terrainLightImage,
     terrainDarkImage,
@@ -1339,7 +1434,37 @@ export async function createParticlePortrait({
     console.error('Background Minecraft terrain sampling failed:', error);
   });
 
-  const stardewPromise = (initialScene === 'stardew' ? Promise.resolve() : terrainPromise).then(() => {
+  const stellarisPromise = (initialScene === 'stellaris' ? Promise.resolve() : terrainPromise).then(() => {
+    if (disposed || !stellarisLightImage || !stellarisDarkImage) return null;
+    return sampleUnifiedArtworkAsync(
+      stellarisLightImage,
+      stellarisDarkImage,
+      count,
+      portraitOrder,
+      stellarisPositions,
+      stellarisLightRgba,
+      stellarisDarkRgba,
+      () => disposed,
+      { tintLight: false },
+    );
+  }).then(result => {
+    if (!result || disposed) return;
+    stellarisGrid = buildSpatialGrid(result.cells, count);
+    stellarisAspect = result.aspect || 1.9248;
+    stellarisTargetAttr.needsUpdate = true;
+    stellarisLightAttr.needsUpdate = true;
+    stellarisDarkAttr.needsUpdate = true;
+    stellarisReady = true;
+    updateStellarisBox();
+    if (pendingScene === 'stellaris') {
+      pendingScene = null;
+      applySceneTransition('stellaris');
+    }
+  }).catch(error => {
+    console.error('Background Stellaris Dyson sphere sampling failed:', error);
+  });
+
+  const stardewPromise = (initialScene === 'stardew' ? Promise.resolve() : stellarisPromise).then(() => {
     if (disposed || !stardewLightImage || !stardewDarkImage) return null;
     return sampleUnifiedArtworkAsync(
       stardewLightImage,
@@ -1370,6 +1495,7 @@ export async function createParticlePortrait({
   });
 
   if (initialScene === 'worlds') await terrainPromise;
+  else if (initialScene === 'stellaris') await stellarisPromise;
   else if (initialScene === 'stardew') await stardewPromise;
 
   resize();
@@ -1394,6 +1520,10 @@ export async function createParticlePortrait({
     setScene(nextScene) {
       if (nextScene === 'worlds' && !terrainReady) {
         pendingScene = 'worlds';
+        return;
+      }
+      if (nextScene === 'stellaris' && !stellarisReady) {
+        pendingScene = 'stellaris';
         return;
       }
       if (nextScene === 'stardew' && !stardewReady) {
